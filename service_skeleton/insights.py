@@ -220,6 +220,29 @@ def buffered_restock(start: date, demand: list[int], stock: int, inbound: dict[i
     return {"buffer_days": buffer_days, "shortage_date": None, "order_by": None, "too_late": False}
 
 
+def trim_arrival_estimate(orders: list[tuple[int, int, int]], projection: dict, demand: list[int]) -> dict | None:
+    """Trim arrivals from the end of the horizon without changing any week's forecast sales."""
+    ending = projection["end"].copy()
+    reduced_weeks = set()
+    for week, quantity, minimum in sorted(orders, reverse=True):
+        available = min(ending[week - 1:])
+        reduction = quantity if available >= quantity else min(available, max(0, quantity - minimum))
+        if reduction:
+            reduced_weeks.add(week)
+            for index in range(week - 1, len(ending)):
+                ending[index] -= reduction
+    if not reduced_weeks:
+        return None
+    return {
+        "avg_stock": sum(ending) / len(ending),
+        "lost_units": projection["lost_units"],
+        "arrival_caps": {
+            week: ending[week - 1] + demand[week - 1] - projection["lost"][week - 1]
+            for week in sorted(reduced_weeks)
+        },
+    }
+
+
 def _simulate(
     demand: list[int],
     initial_stock: int,
@@ -472,6 +495,7 @@ def analyze_product(
     }
     open_inbound = sum(open_arrivals.values())
     plan_arrivals: dict[int, int] = {}
+    planned_lines = []
     plan_lines = 0
     plan_units = 0
     next_plan_order = None
@@ -489,6 +513,7 @@ def analyze_product(
             next_plan_order = {"order_week": order_week, "arrival_week": arrival, "units": int(order.get("Quantity", 0))}
         if arrival is not None and 1 <= arrival <= len(data.weeks):
             plan_arrivals[arrival] = plan_arrivals.get(arrival, 0) + int(order.get("Quantity", 0))
+            planned_lines.append((arrival, order["Quantity"], lane["min_order_quantity"]))
     scheduled_weeks = sorted(set(open_arrivals) | set(plan_arrivals))
     product_offers = _offers_for(product_id, offers)
     primary = _primary_offer(product_offers)
@@ -837,6 +862,7 @@ def analyze_product(
             "after": round(improved["relevant_cost"], 0),
         },
     }
+    base["trim_estimate"] = trim_arrival_estimate(planned_lines, projection, demand)
     base["recommendation"] = (
         f"Keep about {safety_days:.0f} days of safety stock (reorder at {int(reorder_point):,} units) "
         f"and cap stock at {max_stock_days:.0f} days when a delivery arrives. "
@@ -1049,3 +1075,37 @@ def build_improvement_rule(analysis: dict) -> dict:
         },
         "status": "pending_approval",
     }
+
+
+def build_arrival_cap_rule(analysis: dict, caps: dict[int, int]) -> dict:
+    rule = build_improvement_rule(analysis)
+    product = analysis["product"]
+    warehouse = analysis["warehouse"]
+    rule["name"] = f"Arrival stock limits for {product['name']} in {warehouse['name']}"
+    limits = ", ".join(f"{quantity:,} units in week {week}" for week, quantity in caps.items())
+    rule["description"] = (
+        f"For {product['name']} in {warehouse['name']}, limit stock after new deliveries to {limits}. "
+        "No new cap applies in other weeks, and existing open orders remain fixed."
+    )
+    rule["constraints"] = [
+        {
+            **rule["constraints"][1], "unit": "units", "value": quantity,
+            "scope": {"product_ids": [product["id"]], "warehouse_ids": [warehouse["id"]], "weeks": [week]},
+            "explanation": "A trial reduction of new orders retained the same weekly forecast sales; open deliveries stayed fixed.",
+        }
+        for week, quantity in caps.items()
+    ]
+    rule["source"]["assumptions"] = rule["review"]["assumptions"] = [
+        "The review trims projected surplus from new arrivals while preserving weekly forecast sales and supplier minimum order quantities.",
+        "The cap is on shared warehouse stock immediately after deliveries, in just the weeks shown. Other active rules still apply.",
+    ]
+    rule["review"]["matched_data"] = [
+        {
+            "rule": "Maximum stock on arrival", "value": quantity, "unit": "units",
+            "products": [product["name"]], "warehouses": [warehouse["name"]],
+            "suppliers": ["All suppliers for this warehouse stock pool"], "weeks": [week],
+            "source_explanation": rule["constraints"][index]["explanation"],
+        }
+        for index, (week, quantity) in enumerate(caps.items())
+    ]
+    return rule

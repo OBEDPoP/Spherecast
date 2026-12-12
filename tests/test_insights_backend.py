@@ -26,6 +26,58 @@ def offer():
 
 
 class InsightsTests(unittest.TestCase):
+    def test_nightly_schedule_uses_the_next_local_two_am(self):
+        morning = server.datetime(2027, 1, 4, 1, 59)
+        self.assertEqual(server.next_stock_review(morning), server.datetime(2027, 1, 4, 2))
+        self.assertEqual(server.next_stock_review(morning.replace(hour=2)), server.datetime(2027, 1, 5, 2))
+
+    def test_nightly_review_requires_no_increase_in_forecast_shortages(self):
+        before = {"avg_stock": 50, "lost_units": 2}
+        self.assertEqual(server._storage_saving(before, {"avg_stock": 30.5, "lost_units": 2}), 19)
+        self.assertEqual(server._storage_saving(before, {"avg_stock": 20, "lost_units": 3}), 0)
+        self.assertEqual(server._storage_saving(before, {"avg_stock": None, "lost_units": 0}), 0)
+
+    def test_arrival_trim_preserves_minimum_order_and_weekly_sales(self):
+        projection = {"end": [0, 110, 10], "lost": [20, 0, 0], "lost_units": 20}
+        result = insights.trim_arrival_estimate([(2, 200, 195)], projection, [20, 90, 100])
+        self.assertEqual(result["arrival_caps"], {2: 195})
+        self.assertEqual(result["lost_units"], 20)
+        self.assertEqual(result["avg_stock"], (105 + 5) / 3)
+        self.assertEqual(projection["end"], [0, 110, 10])
+
+    def test_nightly_review_and_apply_recheck_real_plans(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "tiny.sqlite"
+            write_tiny_database(str(path))
+            with closing(sqlite3.connect(path)) as connection:
+                connection.executescript("""
+                    ALTER TABLE Purchase_Order ADD COLUMN OrderDate TEXT;
+                    ALTER TABLE Retailer ADD COLUMN Name TEXT;
+                    UPDATE Retailer SET Name = 'Retailer';
+                """)
+            state = server.State()
+            state.plan = {
+                "orders": [{"SupplierId": 2, "ProductId": 1, "WarehouseId": 1, "OrderWeek": 1, "Quantity": 800}],
+                "metrics": {"lost_sales_units": 100, "cost": 1000},
+            }
+            original_plan = state.plan
+            with patch.object(server, "DB_PATH", path), patch.object(server, "STATE", state), \
+                 patch.object(server, "_save_state_file"):
+                review = server.run_stock_review()
+                self.assertGreater(review["opportunities"]["1:1"]["storage_units"], 0)
+                self.assertIs(state.plan, original_plan)
+                self.assertIsNone(state.pending_proposal)
+                self.assertEqual(server.propose_improvement(1, 1, review_id="stale")["type"], "decline")
+                response = server.handle_insight_chat(state, "Check this storage opportunity", opportunity={
+                    "product_id": 1, "warehouse_id": 1, "review_id": review["id"],
+                })
+                self.assertEqual(response["type"], "proposal", response["text"])
+                self.assertEqual(response["rule"]["constraints"][0]["kind"], "start_stock_max_on_arrival")
+                self.assertIs(state.plan, original_plan)
+                server.handle_approve(state)
+                self.assertIsNone(state.nightly_review)
+                self.assertTrue(state.plan["metrics"]["basic_constraints_valid"])
+
     def test_buffered_restock_counts_open_deliveries_and_does_not_backdate_orders(self):
         start = planner.date(2027, 1, 4)
         estimate = insights.buffered_restock(start, [70, 70, 70], 100, {2: 30}, 7)

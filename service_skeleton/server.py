@@ -19,6 +19,7 @@ import copy
 import math
 import re
 from contextlib import closing, contextmanager, nullcontext
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -138,6 +139,7 @@ class State:
         self.insight_scope = (None, None)
         self.insight_followup = ""
         self.shelf_spot_sizes = {}
+        self.nightly_review = None
         self._lock = threading.RLock()
 
     def reset(self):
@@ -149,6 +151,7 @@ class State:
         self.insight_scope = (None, None)
         self.insight_followup = ""
         self.shelf_spot_sizes = {}
+        self.nightly_review = None
         self.session_id = f"spherecast-{uuid.uuid4().hex}"
         if self.basic_plan is None:
             self.basic_plan = _initial_plan(self.rules)
@@ -451,6 +454,15 @@ def _analysis_rows() -> list[dict]:
 
 def insights_overview() -> dict:
     rows = _analysis_rows()
+    review = STATE.nightly_review
+    if review:
+        review = {
+            **review,
+            "opportunities": {
+                key: {**item, "units_per_shelf_spot": STATE.shelf_spot_sizes.get(tuple(map(int, key.split(":"))))}
+                for key, item in review["opportunities"].items()
+            },
+        }
     return {
         "summary": insights.summarize(rows),
         "suggestions": insights.suggested_rules(rows),
@@ -465,7 +477,69 @@ def insights_overview() -> dict:
             else "approved" if STATE.plan else "none"
         ),
         "has_pending_data": bool(STATE.insights_drafts),
+        "nightly_review": review,
     }
+
+
+def _storage_saving(before: dict, after: dict) -> int:
+    if any(item.get(key) is None for item in (before, after) for key in ("avg_stock", "lost_units")):
+        return 0
+    if after["lost_units"] > before["lost_units"]:
+        return 0
+    return max(0, math.floor(before["avg_stock"] - after["avg_stock"]))
+
+
+def run_stock_review() -> dict:
+    with STATE._lock:
+        opportunities = {}
+        existing = [rule.get("constraints") for rule in STATE.rules if rule.get("source", {}).get("origin") == "buying_plan"]
+        for row in _analysis_rows():
+            if row["missing"] or not row["methodology"].get("current_plan_available"):
+                continue
+            simulation = row.get("simulation") or {}
+            current, suggested = simulation.get("current") or {}, simulation.get("improved") or {}
+            trim = row.get("trim_estimate") or {}
+            caps = trim.get("arrival_caps") if _storage_saving(current, trim) else None
+            if caps:
+                suggested = trim
+            saving = _storage_saving(current, suggested)
+            if not saving:
+                continue
+            rule = insights.build_arrival_cap_rule(row, caps) if caps else insights.build_improvement_rule(row)
+            if rule["constraints"] in existing:
+                continue
+            product_id, warehouse_id = row["product"]["id"], row["warehouse"]["id"]
+            previous = simulation.get("baseline") or {}
+            opportunities[f"{product_id}:{warehouse_id}"] = {
+                "storage_units": saving,
+                "previous_cycle_delta": round(previous["avg_stock"] - suggested["avg_stock"])
+                    if previous.get("avg_stock") is not None and row["parameters"]["inferred_cycle_days"] is not None else None,
+                "current_lost_units": current["lost_units"],
+                "estimated_lost_units": suggested["lost_units"],
+                "arrival_caps": caps,
+            }
+        STATE.nightly_review = {
+            "id": uuid.uuid4().hex,
+            "reviewed_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "opportunities": opportunities,
+        }
+        return STATE.nightly_review
+
+
+def next_stock_review(now: datetime) -> datetime:
+    tonight = now.replace(hour=2, minute=0, second=0, microsecond=0)
+    return tonight if now < tonight else tonight + timedelta(days=1)
+
+
+def nightly_stock_review(stop: threading.Event) -> None:
+    while not stop.is_set():
+        try:
+            run_stock_review()
+        except Exception as error:
+            print(f"Nightly stock review failed: {type(error).__name__}: {error}", flush=True)
+        now = datetime.now()
+        if stop.wait(next_stock_review(now).timestamp() - now.timestamp()):
+            return
 
 
 def insights_product(
@@ -715,6 +789,7 @@ def submit_insight_data(payload: dict) -> dict:
             STATE.plan = candidate_plan
             STATE.pending_proposal = None
             STATE.pending_scenario = None
+        STATE.nightly_review = None
 
     return {
         "status": "pending_verification" if incomplete else "ok",
@@ -724,13 +799,23 @@ def submit_insight_data(payload: dict) -> dict:
     }
 
 
-def propose_improvement(product_id: int, warehouse_id: int, *, request_text: str | None = None) -> dict:
+def propose_improvement(
+    product_id: int, warehouse_id: int, *, request_text: str | None = None, review_id: str | None = None,
+) -> dict:
     with STATE._lock:
-        return _propose_improvement_locked(product_id, warehouse_id, request_text=request_text)
+        return _propose_improvement_locked(product_id, warehouse_id, request_text=request_text, review_id=review_id)
 
 
-def _propose_improvement_locked(product_id: int, warehouse_id: int, *, request_text: str | None = None) -> dict:
+def _propose_improvement_locked(
+    product_id: int, warehouse_id: int, *, request_text: str | None = None, review_id: str | None = None,
+) -> dict:
     """Create a pending rule from the deterministic buying-plan analysis."""
+    caps = None
+    if review_id is not None:
+        review = STATE.nightly_review or {}
+        if review.get("id") != review_id or f"{product_id}:{warehouse_id}" not in review["opportunities"]:
+            return {"type": "decline", "text": "This opportunity is no longer current. Run the stock review again."}
+        caps = review["opportunities"][f"{product_id}:{warehouse_id}"].get("arrival_caps")
     STATE.pending_proposal = None
     STATE.pending_scenario = None
     has_draft = _draft_affects(product_id, warehouse_id)
@@ -759,7 +844,7 @@ def _propose_improvement_locked(product_id: int, warehouse_id: int, *, request_t
         gap = _planner_input_gap(planner.load_data(str(DB_PATH)))
         if gap:
             return {"type": "data_gap", "text": gap + " The planner cannot verify a candidate without it.", "analysis": analysis}
-    rule = insights.build_improvement_rule(analysis)
+    rule = insights.build_arrival_cap_rule(analysis, caps) if caps else insights.build_improvement_rule(analysis)
     proposed_rule = {
         **rule,
         "id": _next_rule_id(STATE),
@@ -811,6 +896,15 @@ def _propose_improvement_locked(product_id: int, warehouse_id: int, *, request_t
     )
     before_stock = (analysis.get("simulation") or {}).get("current")
     after_stock = (candidate_analysis.get("simulation") or {}).get("current")
+    if review_id is not None and (
+        not _storage_saving(before_stock or {}, after_stock or {}) or impact["lost_sales_delta"] is None
+        or impact["lost_sales_delta"] > 0
+    ):
+        return {
+            "type": "decline",
+            "text": "The solver could not confirm lower storage use without increasing forecast shortages. The approved plan is unchanged.",
+            "analysis": analysis,
+        }
     spot_size = STATE.shelf_spot_sizes.get((product_id, warehouse_id))
     space_change = {
         "before": before_stock, "after": after_stock,
@@ -842,11 +936,12 @@ def _propose_improvement_locked(product_id: int, warehouse_id: int, *, request_t
         "type": "proposal",
         "proposal_id": proposal_id,
         "text": (
-            f"Proposed stock band for {analysis['product']['name']} in {analysis['warehouse']['name']}: "
+            "Proposed rule: "
             f"{proposed_rule['description']} This is shared stock across suppliers. "
-            f"I used {analysis['parameters']['daily_use']:g} forecast units/day and "
-            f"{analysis['parameters']['supplier']}'s {analysis['parameters']['lead_time_days']:g}-day lead time. "
-            "The safety floor includes a two-day delay reserve before the shelf-life cap.\n\n"
+            + ("I estimated the limits by reducing surplus on planned arrivals without reducing forecast sales.\n\n"
+               if caps else f"I used {analysis['parameters']['daily_use']:g} forecast units/day and "
+               f"{analysis['parameters']['supplier']}'s {analysis['parameters']['lead_time_days']:g}-day lead time. "
+               "The safety floor includes a two-day delay reserve before the shelf-life cap.\n\n")
             + _warehouse_space_text(before_stock, after_stock, reference="the approved plan",
                                     units_per_spot=spot_size)
             + "\n\nApprove to use this rule in the plan."
@@ -1484,8 +1579,21 @@ def handle_message(state: State, text: str, files: list) -> dict:
     return _message_result(state, text, files)
 
 
-def handle_insight_chat(state: State, text: str) -> dict:
-    response = _insight_chat_response(text, state) or {
+def handle_insight_chat(state: State, text: str, *, opportunity: dict | None = None) -> dict:
+    if opportunity is not None:
+        try:
+            product_id = int(opportunity["product_id"])
+            warehouse_id = int(opportunity["warehouse_id"])
+            review_id = opportunity["review_id"]
+            if not isinstance(review_id, str) or not review_id:
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            return {"type": "decline", "text": "Choose a current nightly stock opportunity first."}
+        state.insight_scope = (product_id, warehouse_id)
+        response = propose_improvement(product_id, warehouse_id, request_text=text, review_id=review_id)
+    else:
+        response = _insight_chat_response(text, state)
+    response = response or {
         "type": "question",
         "text": "Ask about stock, usage, forecasts, or improving a product's buying plan.",
     }
@@ -1559,6 +1667,7 @@ def handle_approve(state: State) -> dict:
         event = "replaced" if operation == "replace" else "approved"
         state.audit.append({"event": event, "rule_id": rule["id"], "rule_name": rule["name"], "actor": rule["approved_by"], "source": rule.get("source")})
     state.plan = pending["plan_after"]
+    state.nightly_review = None
     state.plan["explanation"] = (
         f"Approved {operation} of {rule['name']}. The planner now uses {len(state.rules)} active rule(s). "
         f"Total cost is €{state.plan.get('metrics', {}).get('cost', 0):,.0f}; lost sales are "
@@ -1663,6 +1772,7 @@ class Handler(BaseHTTPRequestHandler):
             "/approve": "approve-rule",
             "/insights/data": "submit-insight-data",
             "/insights/improve": "improve-stock-band",
+            "/insights/review": "review-stock-opportunities",
             "/insights/chat": "insight-chat",
         }.get(route, "handle-request")
         length = int(self.headers.get("Content-Length") or 0)
@@ -1698,7 +1808,7 @@ class Handler(BaseHTTPRequestHandler):
                     if body.get("files"):
                         self.reply({"error": "Attachments are supported in rule and preview modes."}, 400, trace_output=True)
                         return
-                    response = handle_insight_chat(STATE, body.get("text", ""))
+                    response = handle_insight_chat(STATE, body.get("text", ""), opportunity=body.get("opportunity"))
                 elif route == "/scenario":
                     text = body.get("text", "")
                     files = body.get("files", [])
@@ -1746,7 +1856,10 @@ class Handler(BaseHTTPRequestHandler):
                     response = propose_improvement(
                         product_id, warehouse_id,
                         request_text=str(body.get("text") or "").strip() or None,
+                        review_id=body.get("review_id"),
                     )
+                elif route == "/insights/review":
+                    response = run_stock_review()
                 else:
                     self.reply({"error": "unknown path"}, 404, trace_output=True)
                     return
@@ -1916,12 +2029,15 @@ def main() -> None:
     print("Calculating the basic plan ...", flush=True)
     STATE.boot()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    stop_review = threading.Event()
+    threading.Thread(target=nightly_stock_review, args=(stop_review,), daemon=True).start()
     print(f"Ready on port {PORT}.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        stop_review.set()
         server.server_close()
         if LANGFUSE is not None:
             LANGFUSE.flush()

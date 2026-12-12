@@ -53,7 +53,20 @@ test("renders escaped product details and a clearly labelled forecast", () => {
   assert.match(html, /2027-01-18/);
   assert.match(html, /forecast-based, not live inventory/);
   assert.match(html, /Previous-cycle estimate/);
-  assert.match(html, />Improve<\/button>/);
+  assert.doesNotMatch(html, />Improve<\/button>/);
+});
+
+test("nightly estimates show an Apply button only for eligible rows", () => {
+  context.fixture.nightly_review = {
+    id: "review", reviewed_at: "2027-01-04T02:00:00+00:00",
+    opportunities: { "1:1": { storage_units: 24, current_lost_units: 0, estimated_lost_units: 0 } },
+  };
+  const html = vm.runInContext("renderStock()", context);
+  assert.match(html, /Improvement possible<\/button>/);
+  assert.match(html, /data-stock-apply="1:1"/);
+  assert.match(html, /24 fewer units held on average/);
+  delete context.fixture.nightly_review;
+  assert.doesNotMatch(vm.runInContext("renderStock()", context), /data-stock-apply/);
 });
 
 test("missing data is shown instead of an improvement action", () => {
@@ -108,6 +121,20 @@ test("improve starts a scoped conversation and displays the pending proposal", a
   assert.equal(call.path, "/insights/chat");
   assert.match(call.body.text, /Improve .+ Test <product> in Hamburg/);
   assert.equal(vm.runInContext("state.stockProposal.response.type", context), "proposal");
+});
+
+test("Apply sends the exact nightly review and row scope to Agnes", async () => {
+  let payload;
+  context.fetch = async (path, options) => {
+    assert.equal(path, "/insights/chat");
+    payload = JSON.parse(options.body);
+    return {
+      ok: true, headers: { get: () => "application/json" },
+      json: async () => ({ type: "decline", text: "The opportunity expired." }),
+    };
+  };
+  await vm.runInContext('askAgnes("Check this opportunity", { review_id: "review-1", product_id: 1, warehouse_id: 1 })', context);
+  assert.deepEqual(payload.opportunity, { review_id: "review-1", product_id: 1, warehouse_id: 1 });
 });
 
 test("natural stock questions use the assistant and explicit rules stay with the rule interpreter", () => {
