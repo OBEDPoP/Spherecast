@@ -46,6 +46,83 @@ def matching_weeks(scope: Scope, data: planner.Data) -> list[int]:
     return [week for week in weeks if week in data.weeks]
 
 
+def _effective_price(lane: dict, week: int | None = None) -> float:
+    if week is None:
+        return lane["price"]
+    return lane.get("price_by_week", {}).get(week, lane["price"])
+
+
+def _price_after_change(change: DataChange, lane: dict, week: int | None = None) -> float:
+    current = _effective_price(lane, week)
+    if change.unit == "euros":
+        if change.operation == "set":
+            return change.value
+        if change.operation == "increase_by":
+            return current + change.value
+        if change.operation == "decrease_by":
+            return current - change.value
+        raise RuleValidationError("A relative price operation must use the percent unit.")
+    if change.unit == "percent":
+        if change.operation == "decrease_by":
+            factor = 1 - change.value / 100
+        elif change.operation in {"increase_by", "percent_change"}:
+            factor = 1 + change.value / 100
+        else:
+            raise RuleValidationError("A percentage price change must specify an increase or decrease.")
+        return current * factor
+    raise RuleValidationError("A supplier price change must use euros or percent.")
+
+
+def _lead_time_after_change(change: DataChange, lane: dict) -> int:
+    if change.unit != "weeks":
+        raise RuleValidationError("A supplier lead-time change must use the weeks unit.")
+    current = lane["lead_time_weeks"]
+    if current is None:
+        raise RuleValidationError("The supplier-and-product lane has no lead time to change.")
+    if change.value < 0:
+        raise RuleValidationError("A lead time change must use a non-negative whole number of weeks.")
+    if change.operation == "set":
+        updated = change.value
+    elif change.operation == "increase_by":
+        updated = current + change.value
+    elif change.operation == "decrease_by":
+        updated = current - change.value
+    else:
+        raise RuleValidationError("A lead-time change must set, increase, or decrease whole weeks.")
+    if updated < 0 or int(updated) != updated:
+        raise RuleValidationError("A lead time must be a non-negative whole number of weeks.")
+    return int(updated)
+
+
+def _refresh_lowest_prices(data: planner.Data, product_ids: set[int]) -> None:
+    """Keep the planner's terminal-stock valuation aligned with changed prices."""
+    last_week = data.weeks[-1]
+    for product_id in product_ids:
+        prices = [
+            _effective_price(lane, last_week)
+            for (_, lane_product_id), lane in data.lanes.items()
+            if lane_product_id == product_id
+        ]
+        prices.extend(
+            lane["price"] for lane in data.skipped_lanes
+            if lane["ProductId"] == product_id and lane.get("price") is not None
+        )
+        if prices:
+            data.lowest_price[product_id] = min(prices)
+
+
+def _validated_lane(change: DataChange, data: planner.Data) -> dict:
+    if change.supplier_id is None or change.product_id is None:
+        raise RuleValidationError("A supplier price or lead-time change needs a supplier ID and a product ID.")
+    lane = data.lanes.get((change.supplier_id, change.product_id))
+    if lane is None:
+        raise RuleValidationError(
+            "The supplier and product lane is not available in the planning data. "
+            "Check the supplier, product, and stored lead time."
+        )
+    return lane
+
+
 def validate_rule(rule: dict, data: planner.Data) -> None:
     product_ids = set(data.products)
     supplier_ids = set(data.suppliers)
@@ -68,12 +145,44 @@ def validate_rule(rule: dict, data: planner.Data) -> None:
             raise RuleValidationError("An order multiple must be a positive whole number.")
         if constraint.exception_stock_below_days is not None and constraint.kind != "order_line_max":
             raise RuleValidationError("A low-stock exception is only supported for an order-line limit.")
-    for change in rule.get("data_changes", []):
-        change = DataChange.model_validate(change)
-        if change.warehouse_id not in warehouse_ids or not set(change.weeks) <= weeks:
-            raise RuleValidationError("The capacity change names an unknown warehouse or planning week.")
-        if change.value < 0 or (change.unit == "percent" and change.value > 100):
-            raise RuleValidationError("Warehouse capacity must be a non-negative value of at most 100 percent.")
+    working_data = data
+    for raw_change in rule.get("data_changes", []):
+        change = DataChange.model_validate(raw_change)
+        if not math.isfinite(change.value):
+            raise RuleValidationError("A data change needs a finite value.")
+        if not set(change.weeks) <= weeks:
+            raise RuleValidationError("The data change names a planning week outside the supplied horizon.")
+        if change.kind == "warehouse_capacity":
+            if change.warehouse_id not in warehouse_ids:
+                raise RuleValidationError("The capacity change names an unknown warehouse.")
+            if change.unit not in {"units", "percent"}:
+                raise RuleValidationError("Warehouse capacity must use absolute units or a percentage.")
+            if change.operation != "set":
+                raise RuleValidationError("Warehouse capacity changes must specify the resulting value.")
+            if change.value < 0 or (change.unit == "percent" and change.value > 100):
+                raise RuleValidationError("Warehouse capacity must be a non-negative value of at most 100 percent.")
+            continue
+
+        if change.supplier_id not in supplier_ids:
+            raise RuleValidationError("The data change names an unknown supplier.")
+        if change.product_id not in product_ids:
+            raise RuleValidationError("The data change names an unknown product.")
+        lane = _validated_lane(change, working_data)
+        if change.kind == "supplier_price":
+            if change.unit not in {"euros", "percent"}:
+                raise RuleValidationError("A supplier price change must use euros or percent.")
+            if change.operation != "percent_change" and change.value < 0:
+                raise RuleValidationError("Use percent_change with a signed value for a price decrease.")
+            target_weeks = change.weeks or [None, *lane.get("price_by_week", {})]
+            for week in target_weeks:
+                price = _price_after_change(change, lane, week)
+                if not math.isfinite(price) or price < 0:
+                    raise RuleValidationError("A supplier price must be finite and cannot become negative.")
+        else:
+            if change.weeks:
+                raise RuleValidationError("A lead-time change applies to the whole supplier-product lane, not single weeks.")
+            _lead_time_after_change(change, lane)
+        working_data, _ = apply_rule_data(working_data, [{"data_changes": [raw_change]}])
 
 
 def explicit_policy_change(text: str, operation: str) -> bool:
@@ -87,22 +196,72 @@ def explicit_policy_change(text: str, operation: str) -> bool:
 
 def apply_rule_data(base_data: planner.Data, rules: list[dict]) -> tuple[planner.Data, dict]:
     data = copy.deepcopy(base_data)
-    checker_changes: dict[str, list[dict]] = {"capacity": []}
+    checker_changes: dict[str, list[dict]] = {"capacity": [], "price": [], "lead_time": []}
+    priced_products: set[int] = set()
     for rule in rules:
         for raw_change in rule.get("data_changes", []):
             change = DataChange.model_validate(raw_change)
-            warehouse = data.warehouses[change.warehouse_id]
-            for week in change.weeks or data.weeks:
-                capacity = (
-                    int(math.floor(warehouse["capacity"] * change.value / 100))
-                    if change.unit == "percent" else int(change.value)
-                )
-                warehouse.setdefault("capacity_by_week", {})[week] = capacity
-                checker_changes["capacity"].append({
-                    "warehouse": change.warehouse_id,
-                    "week": week,
-                    "capacity": capacity,
+            if change.kind == "warehouse_capacity":
+                warehouse = data.warehouses[change.warehouse_id]
+                for week in dict.fromkeys(change.weeks or data.weeks):
+                    capacity = (
+                        int(math.floor(warehouse["capacity"] * change.value / 100))
+                        if change.unit == "percent" else int(change.value)
+                    )
+                    warehouse.setdefault("capacity_by_week", {})[week] = capacity
+                    checker_changes["capacity"].append({
+                        "warehouse": change.warehouse_id,
+                        "week": week,
+                        "capacity": capacity,
+                    })
+                continue
+
+            lane = _validated_lane(change, data)
+            if change.kind == "supplier_price":
+                priced_products.add(change.product_id)
+                if change.weeks:
+                    for week in dict.fromkeys(change.weeks):
+                        price = _price_after_change(change, lane, week)
+                        if price < 0:
+                            raise RuleValidationError("A supplier price cannot become negative.")
+                        lane.setdefault("price_by_week", {})[week] = price
+                        checker_changes["price"].append({
+                            "supplier": change.supplier_id,
+                            "product": change.product_id,
+                            "price": price,
+                            "weeks": [week],
+                        })
+                else:
+                    price = _price_after_change(change, lane)
+                    if price < 0:
+                        raise RuleValidationError("A supplier price cannot become negative.")
+                    week_prices = {
+                        week: _price_after_change(change, lane, week)
+                        for week in lane.get("price_by_week", {})
+                    }
+                    lane["price"] = price
+                    checker_changes["price"].append({
+                        "supplier": change.supplier_id,
+                        "product": change.product_id,
+                        "price": price,
+                    })
+                    for week, week_price in week_prices.items():
+                        lane["price_by_week"][week] = week_price
+                        checker_changes["price"].append({
+                            "supplier": change.supplier_id,
+                            "product": change.product_id,
+                            "price": week_price,
+                            "weeks": [week],
+                        })
+            else:
+                lead_time = _lead_time_after_change(change, lane)
+                lane["lead_time_weeks"] = lead_time
+                checker_changes["lead_time"].append({
+                    "supplier": change.supplier_id,
+                    "product": change.product_id,
+                    "lead_time_weeks": lead_time,
                 })
+    _refresh_lowest_prices(data, priced_products)
     return data, checker_changes
 
 
@@ -353,8 +512,10 @@ def solve_rules(
     hint_orders: list[dict] | None = None,
 ) -> tuple[dict | None, planner.Data, dict, str]:
     base_data = planner.load_data(database_path)
+    validation_data = base_data
     for rule in rules:
-        validate_rule(rule, base_data)
+        validate_rule(rule, validation_data)
+        validation_data, _ = apply_rule_data(validation_data, [rule])
     data, changes = apply_rule_data(base_data, rules)
     model = planner.build_model(data)
     add_constraints(model, data, rules)

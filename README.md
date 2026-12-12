@@ -53,7 +53,9 @@ cp .env.example .env
 python service_skeleton/server.py
 ```
 
-Open `http://localhost:8000` for the Agnes interface. The default **Propose rule** mode drafts a typed rule and candidate plan; the planner must approve it before it becomes active. **What-if preview** compares a temporary rule against the current approved plan and never changes active rules. The challenge `/approve` interface is treated as the approval authority, but its caller identity is explicitly unverified.
+Open `http://localhost:8000` for the Agnes interface. The default **Propose rule** mode drafts a typed rule and candidate plan; the planner must approve it before it becomes active. **What-if preview** compares a temporary rule against the current approved plan and never changes active rules. **Stock insights** answers inventory questions separately from rule requests. The challenge `/approve` interface is treated as the approval authority, but its caller identity is explicitly unverified.
+
+The **Stock & usage** dashboard lists each product and warehouse with its planning-start stock, forecast use, coverage, predicted order and arrival, current stock rules, and data status. Select a row to inspect its projected stock and a hypothetical previous-cycle comparison. When a required input is missing, enter the requested detail; the service checks the updated plan before saving. For a complete row, **Improve** prepares a solver-checked candidate for review, with the approved plan unchanged until approval. The chart distinguishes the actual candidate plan from the illustrative policy simulation. Clearance and stagnant stock are forecast-based proxies, not measured expiry or inventory age.
 
 Run the example cases from a second terminal:
 

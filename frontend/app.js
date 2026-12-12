@@ -4,7 +4,16 @@ const state = {
   audit: [],
   cases: [],
   documents: [],
-  view: ["cockpit", "data", "rules", "documents", "cases", "signals"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "cockpit",
+  insights: null,
+  stockSearch: "",
+  stockWarehouse: "all",
+  stockStatus: "all",
+  stockSelected: null,
+  stockProposal: null,
+  stockOfferDraft: null,
+  stockBusy: false,
+  stockError: "",
+  view: ["stock", "cockpit", "data", "rules", "documents", "cases", "signals"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "stock",
   selectedFiles: [],
   table: "Product",
   offset: 0,
@@ -62,6 +71,181 @@ function metric(label, value, note, noteClass = "") {
 
 function dataCount(name) {
   return state.overview?.tables?.[name] ?? 0;
+}
+
+function stockKey(row) {
+  return `${row.product.id}:${row.warehouse.id}`;
+}
+
+function stockStatus(status) {
+  return ({ stockout: "Stockout risk", low: "Low cover", excess: "Excess", healthy: "On track", incomplete: "Needs data" })[status] || "Review";
+}
+
+function formatValue(value, suffix = "") {
+  return value === null || value === undefined || !Number.isFinite(Number(value))
+    ? "—" : `${number.format(value)}${suffix}`;
+}
+
+function stockChart(row) {
+  const candidate = state.stockProposal?.key === stockKey(row) ? state.stockProposal.response.candidate_analysis : null;
+  const candidateSeries = candidate?.simulation?.series || [];
+  const series = (row.simulation?.series || []).map((point) => ({
+    ...point,
+    candidate_ending: candidateSeries.find((item) => item.week === point.week)?.current_ending,
+  }));
+  if (!series.length) return `<div class="stock-chart-empty">Complete the missing data to compare projected stock paths.</div>`;
+  const lines = [
+    ...(row.methodology?.current_plan_available === false ? [] : [{ key: "current_ending", label: "Current approved plan", className: "current" }]),
+    { key: "baseline_ending", label: "Previous-cycle estimate", className: "baseline" },
+    candidate ? { key: "candidate_ending", label: "Candidate plan · pending", className: "candidate" }
+      : { key: "improved_ending", label: "Suggested policy estimate", className: "suggested" },
+  ].filter((line) => series.some((point) => point[line.key] !== null && point[line.key] !== undefined));
+  if (!lines.length) return `<div class="stock-chart-empty">Stock projections are unavailable with the current inputs.</div>`;
+  const max = Math.max(1, ...series.flatMap((point) => lines.map((line) => Number(point[line.key]) || 0)));
+  const x = (index) => 56 + index * 650 / Math.max(1, series.length - 1);
+  const y = (value) => 157 - Math.max(0, Number(value) || 0) / max * 132;
+  const paths = lines.map((line) => `<polyline class="stock-line ${line.className}" points="${series.map((point, index) => `${x(index).toFixed(1)},${y(point[line.key]).toFixed(1)}`).join(" ")}"/>`).join("");
+  const ticks = series.map((point, index) => (index === 0 || index === series.length - 1 || index % 3 === 0)
+    ? `<text x="${x(index)}" y="180" text-anchor="middle">W${escapeHTML(point.week)}</text>` : "").join("");
+  const rows = series.map((point) => `<tr><td>Week ${escapeHTML(point.week)}</td>${lines.map((line) => `<td>${formatValue(point[line.key])}</td>`).join("")}</tr>`).join("");
+  return `<div class="stock-legend">${lines.map((line) => `<span><i class="${line.className}"></i>${line.label}</span>`).join("")}</div>
+    <svg class="stock-chart" viewBox="0 0 730 190" role="img" aria-label="Projected end-of-week stock. Exact values follow in the table.">
+      <line class="chart-gridline" x1="56" y1="25" x2="706" y2="25"/><line class="chart-gridline" x1="56" y1="91" x2="706" y2="91"/><line class="chart-gridline" x1="56" y1="157" x2="706" y2="157"/>
+      <text x="48" y="29" text-anchor="end">${escapeHTML(number.format(Math.round(max)))}</text><text x="48" y="95" text-anchor="end">${escapeHTML(number.format(Math.round(max / 2)))}</text><text x="48" y="161" text-anchor="end">0</text>${paths}${ticks}
+    </svg>
+    <details class="chart-data"><summary>View weekly stock values</summary><div class="table-wrap"><table class="data-table"><thead><tr><th>Week</th>${lines.map((line) => `<th>${line.label}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div></details>`;
+}
+
+function stockComparison(row) {
+  const comparison = row.comparison;
+  if (!comparison) return "";
+  const fields = [
+    ["Order frequency", "order_count", " orders / 13 weeks"],
+    ["Average stock", "avg_stock", " units"],
+    ["Estimated stagnant stock", "stagnant_units", " units"],
+    ["Shelf clearance", "clearance_rate", "%"],
+    ["Stockout weeks", "stockout_weeks", " weeks"],
+    ["Lost demand", "lost_units", " units"],
+  ];
+  const value = (entry, side, key, suffix) => {
+    const n = entry?.[side];
+    return n == null ? "—" : `${number.format(key === "clearance_rate" ? Math.round(n * 100) : Math.round(n))}${suffix}`;
+  };
+  return `<div class="comparison-head"><h3>Estimated policy comparison</h3><p>Previous-cycle estimate versus a simulated suggestion—not measured results or a guarantee. The simulation is not the solver's candidate plan. Both use the supplied forecast.${row.methodology?.baseline_cycle_source ? ` Previous-cycle basis: ${escapeHTML(row.methodology.baseline_cycle_source)}.` : ""}</p></div>
+    <div class="table-wrap"><table class="data-table comparison-table"><thead><tr><th>Measure</th><th>Previous cycle · estimate</th><th>Suggested · estimate</th></tr></thead><tbody>${fields.map(([label, key, suffix]) => `<tr><th scope="row">${label}</th><td>${value(comparison[key], "before", key, suffix)}</td><td>${value(comparison[key], "after", key, suffix)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+function stockCandidateComparison(row, candidate) {
+  const before = row.simulation?.current;
+  const after = candidate?.simulation?.current;
+  if (!before || !after || row.methodology?.current_plan_available === false) return "";
+  const fields = [
+    ["Order frequency", "order_count", " orders / 13 weeks"],
+    ["Average stock", "avg_stock", " units"],
+    ["Estimated stagnant stock", "stagnant_units", " units"],
+    ["Shelf clearance", "clearance_rate", "%"],
+    ["Stockout weeks", "stockout_weeks", " weeks"],
+    ["Lost demand", "lost_units", " units"],
+  ];
+  const value = (data, key, suffix) => data[key] == null ? "—"
+    : `${number.format(Math.round(data[key] * (key === "clearance_rate" ? 100 : 1)))}${suffix}`;
+  return `<div class="comparison-head"><h3>Approved plan vs. candidate</h3><p>Forecast-based product impact of the solver-checked candidate; the candidate is not active yet.</p></div>
+    <div class="table-wrap"><table class="data-table comparison-table"><thead><tr><th>Measure</th><th>Approved plan</th><th>Candidate plan · pending</th></tr></thead><tbody>${fields.map(([label, key, suffix]) => `<tr><th scope="row">${label}</th><td>${value(before, key, suffix)}</td><td>${value(after, key, suffix)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+const offerSteps = [
+  { key: "supplier_id", label: "Which supplier offers this product?", type: "supplier" },
+  { key: "price", label: "What is the unit price in euros?", type: "price" },
+  { key: "lead_time_weeks", label: "What is the lead time in weeks?", type: "whole" },
+  { key: "min_order_quantity", label: "What is the minimum order quantity?", type: "whole" },
+];
+
+function stockDataForm(row, missing) {
+  if (!missing) return "";
+  if (missing.submittable === false) return `<div class="stock-data-gap"><h3>One detail needed</h3><p>${escapeHTML(missing.question)}</p><small>This detail must be updated in the source data before a rule can be proposed.</small></div>`;
+  const isOffer = missing.field === "offers";
+  const key = stockKey(row);
+  if (isOffer && state.stockOfferDraft?.key !== key) state.stockOfferDraft = { key, step: 0 };
+  const draft = state.stockOfferDraft;
+  const step = isOffer ? offerSteps[draft.step] : null;
+  const question = step ? step.label : missing.question;
+  const label = step?.label || `${missing.label}${missing.supplier_name ? ` · ${missing.supplier_name}` : ""}`;
+  const saved = step ? draft[step.key] ?? "" : "";
+  const input = step?.type === "supplier"
+    ? `<select id="stock-data-value" required><option value="">Choose a supplier</option>${(missing.suppliers || []).map((supplier) => `<option value="${escapeHTML(supplier.id)}" ${String(saved) === String(supplier.id) ? "selected" : ""}>${escapeHTML(supplier.name)}</option>`).join("")}</select>`
+    : `<input id="stock-data-value" type="number" min="${["stock", "forecast"].includes(missing.field) ? "0" : step?.type === "price" ? "0.01" : "1"}" step="${step?.type === "price" ? "0.01" : "1"}" value="${escapeHTML(saved)}" required inputmode="${step?.type === "price" ? "decimal" : "numeric"}">`;
+  const button = isOffer && draft.step < offerSteps.length - 1 ? "Next detail" : "Save detail";
+  return `<div class="stock-data-gap"><h3>One detail needed${isOffer ? ` · ${draft.step + 1} of ${offerSteps.length}` : ""}</h3><p>${escapeHTML(question)}</p><form id="stock-data-form"><label for="stock-data-value">${escapeHTML(label)}</label><div class="stock-form-row">${input}${isOffer && draft.step ? `<button class="subtle-button" id="stock-data-back" type="button">Back</button>` : ""}<button class="primary-button" type="submit" ${state.stockBusy ? "disabled" : ""}>${state.stockBusy ? "Checking…" : button}</button></div><small>Details are checked before being applied to the plan.</small></form></div>`;
+}
+
+function stockDetail(row) {
+  const p = row.parameters || {};
+  const missing = row.missing?.[0];
+  const rules = row.active_rule_names || [];
+  const stockKnown = (row.requirements || []).find((item) => item.field === "stock")?.ok !== false;
+  const demandKnown = (row.requirements || []).find((item) => item.field === "forecast")?.ok !== false;
+  const proposal = state.stockProposal && state.stockProposal.key === stockKey(row) ? state.stockProposal.response : null;
+  const requirements = (row.requirements || []).map((item) => `<span class="requirement ${item.ok ? "is-ready" : item.blocking ? "is-missing" : "is-optional"}">${escapeHTML(item.label)}: ${item.ok ? "available" : item.blocking ? "missing" : "limited"}</span>`).join("");
+  const dataForm = stockDataForm(row, missing);
+  return `<section class="panel stock-detail" id="stock-detail" tabindex="-1">
+    <div class="stock-detail-head"><div><span class="stock-detail-location">${escapeHTML(row.warehouse.name)}</span><h2>${escapeHTML(row.product.name)}</h2><p>${escapeHTML(row.status_reason || "")}</p></div><span class="stock-status ${escapeHTML(row.status)}">${stockStatus(row.status)}</span></div>
+    <div class="stock-parameters">
+      <div><span>On hand</span><b>${stockKnown ? formatValue(p.stock_now, " units") : "Missing"}</b></div>
+      <div><span>Forecast use / day</span><b>${demandKnown ? formatValue(p.daily_use, " units") : "Missing"}</b></div>
+      <div><span>Stock cover</span><b>${stockKnown && demandKnown ? formatValue(p.cover_days, " days") : "—"}</b></div>
+      <div><span>Next suggested order</span><b>${escapeHTML(p.next_order_date || "Not predicted")}</b></div>
+      <div><span>Suggested order arrival</span><b>${escapeHTML(p.next_arrival_date || "Not predicted")}</b></div>
+      <div><span>Next planned arrival</span><b>${escapeHTML(p.current_plan_next_arrival_date || "None recorded")}</b></div>
+      <div><span>Supplier lead time</span><b>${formatValue(p.lead_time_weeks, " weeks")}</b></div>
+      <div><span>Minimum order</span><b>${formatValue(p.minimum_order_quantity, " units")}</b></div>
+      <div><span>Shelf life</span><b>${p.shelf_life_days > 0 ? formatValue(p.shelf_life_days, " days") : "Missing"}</b></div>
+      <div><span>Open inbound</span><b>${formatValue(p.open_inbound, " units")}</b></div>
+      <div><span>Suggested reorder point</span><b>${formatValue(p.reorder_point_units, " units")}</b></div>
+      <div><span>Suggested order size</span><b>${formatValue(p.suggested_order_qty, " units")}</b></div>
+    </div>
+    <div class="stock-rule"><b>Current stock rules</b><span>${rules.length ? rules.map(escapeHTML).join(" · ") : "No custom stock rule; approved base plan applies."}</span></div>
+    <div class="stock-detail-content">${state.stockBusy ? `<div class="stock-progress" role="status">Checking the planning model… This can take several minutes.</div>` : ""}${row.methodology?.data_status ? `<div class="stock-data-gap"><p>${escapeHTML(row.methodology.data_status)}</p></div>` : ""}${dataForm}
+      <div class="requirements"><b>Inputs used</b><div>${requirements || "No input details available."}</div></div>
+      ${row.warnings?.length ? `<details class="stock-warnings"><summary>Optional data limitations (${row.warnings.length})</summary><ul>${row.warnings.map((item) => `<li>${escapeHTML(item.question)}</li>`).join("")}</ul></details>` : ""}
+      <div class="chart-heading"><div><h3>Stock over the planning horizon</h3><p>End-of-week units · forecast-based, not live inventory</p></div></div>
+      ${stockChart(row)}
+      ${proposal ? stockCandidateComparison(row, proposal.candidate_analysis) : ""}
+      ${stockComparison(row)}
+      <p class="stock-method">Clearance is forecast sales divided by available units; stagnant stock is an excess-above-target proxy, not measured shelf age. Predictions use the planning snapshot and supplied forecast.</p>
+      ${row.recommendation && !missing ? `<div class="stock-recommendation"><b>Suggested direction</b><p>${escapeHTML(row.recommendation)}</p></div>` : ""}
+      ${proposal ? `<div class="stock-proposal"><span class="response-type proposal">Pending approval</span><h3>Review the proposed rule</h3><p>${escapeHTML(proposal.text)}</p>${renderImpact(proposal.impact)}${renderReviewDetails(proposal)}<button class="primary-button" id="approve-stock-rule" ${state.stockBusy ? "disabled" : ""}>${state.stockBusy ? "Applying…" : "Approve rule"}</button><small>Nothing changes until approval.</small></div>` : ""}
+      ${state.stockError ? `<div class="stock-error" role="alert">${escapeHTML(state.stockError)}</div>` : ""}
+    </div>
+  </section>`;
+}
+
+function renderStock() {
+  const insights = state.insights;
+  if (!insights) return `<div class="loading">Loading product and warehouse analysis…</div>`;
+  if (insights.error) return `<div class="error-panel"><b>Stock analysis is unavailable.</b><br>${escapeHTML(insights.error)}<br>Check the service and refresh.</div>`;
+  const all = insights.products || [];
+  const warehouses = [...new Set(all.map((row) => row.warehouse.name))].sort();
+  const query = state.stockSearch.trim().toLowerCase();
+  const rows = all.filter((row) => (!query || `${row.product.name} ${row.product.category || ""} ${row.warehouse.name}`.toLowerCase().includes(query))
+    && (state.stockWarehouse === "all" || row.warehouse.name === state.stockWarehouse)
+    && (state.stockStatus === "all" || (state.stockStatus === "risk" ? ["stockout", "low", "excess"].includes(row.status) : row.status === state.stockStatus)));
+  const selected = rows.find((row) => stockKey(row) === state.stockSelected) || rows[0];
+  state.stockSelected = selected ? stockKey(selected) : null;
+  const summary = insights.summary || {};
+  return `${pageHeading("Stock & usage", "Review each product by warehouse, complete missing inputs, and compare a proposed policy before approval.", `<button class="subtle-button" data-action="refresh">Refresh analysis</button>`)}
+    ${insights.has_pending_data ? `<div class="stock-data-gap"><b>Some submitted details are awaiting verification.</b><p>Complete the remaining missing inputs before those details can be applied to the plan.</p></div>` : ""}
+    ${insights.plan_status === "unavailable" ? `<div class="stock-data-gap"><b>No verified plan is available.</b><p>Complete the missing source data before a candidate plan can be checked.</p></div>` : ""}
+    <div class="stock-summary" aria-label="Stock analysis summary"><span><b>${formatValue(summary.products)}</b> product / warehouse rows</span><span><b>${formatValue(summary.stockout_risk)}</b> low cover or stockout risk</span><span><b>${formatValue(summary.excess)}</b> excess stock</span><span><b>${formatValue(summary.incomplete)}</b> need data</span></div>
+    <section class="panel stock-list"><div class="panel-head"><h2>Products &amp; warehouses</h2><small>${rows.length} of ${all.length} rows</small></div>
+      <div class="stock-toolbar"><label><span class="sr-only">Search products</span><input id="stock-search" class="search-input" type="search" value="${escapeHTML(state.stockSearch)}" placeholder="Search product or category"></label>
+      <label><span class="sr-only">Filter by warehouse</span><select id="stock-warehouse" class="select"><option value="all">All warehouses</option>${warehouses.map((name) => `<option value="${escapeHTML(name)}" ${state.stockWarehouse === name ? "selected" : ""}>${escapeHTML(name)}</option>`).join("")}</select></label>
+      <label><span class="sr-only">Filter by status</span><select id="stock-status" class="select"><option value="all" ${state.stockStatus === "all" ? "selected" : ""}>All statuses</option><option value="risk" ${state.stockStatus === "risk" ? "selected" : ""}>Needs attention</option><option value="incomplete" ${state.stockStatus === "incomplete" ? "selected" : ""}>Needs data</option><option value="healthy" ${state.stockStatus === "healthy" ? "selected" : ""}>On track</option></select></label></div>
+      <p class="stock-table-hint">Scroll the table sideways for more measures and rules.</p>
+      <div class="table-wrap stock-table-wrap"><table class="data-table stock-table"><thead><tr><th>Product / warehouse</th><th>On hand</th><th>Use / day</th><th>Cover</th><th>Suggested order</th><th>Predicted arrival</th><th>Current stock rule</th><th>Status</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>
+      ${rows.map((row) => { const p = row.parameters || {}; const key = stockKey(row); const stockMissing = (row.requirements || []).find((item) => item.field === "stock")?.ok === false; const forecastMissing = (row.requirements || []).find((item) => item.field === "forecast")?.ok === false; const blocked = !row.missing?.length && (row.methodology?.draft_pending || insights.plan_status === "unavailable"); return `<tr class="${selected && stockKey(selected) === key ? "is-selected" : ""}"><td><button class="stock-product" data-stock-select="${key}"><b>${escapeHTML(row.product.name)}</b><small>${escapeHTML(row.warehouse.name)} · ${escapeHTML(row.product.category || "Uncategorized")} · ${stockStatus(row.status)}</small></button></td><td>${stockMissing ? "Missing" : formatValue(p.stock_now)}</td><td>${forecastMissing ? "Missing" : formatValue(p.daily_use)}</td><td>${stockMissing || forecastMissing ? "—" : formatValue(p.cover_days, " d")}</td><td>${escapeHTML(p.next_order_date || "—")}</td><td>${escapeHTML(p.next_arrival_date || "—")}</td><td class="stock-rule-cell">${escapeHTML((row.active_rule_names || []).join(", ") || "Base plan")}</td><td><span class="stock-status ${escapeHTML(row.status)}">${stockStatus(row.status)}</span></td><td><button class="${row.missing?.length || blocked ? "subtle-button" : "primary-button"} stock-action" data-stock-action="${key}" ${state.stockBusy || state.busy || blocked ? "disabled" : ""}>${row.missing?.length ? row.missing[0].submittable === false ? "View missing data" : "Submit data" : blocked ? "Awaiting data" : "Improve"}</button></td></tr>`; }).join("") || `<tr><td colspan="9" class="stock-empty">No products match these filters. Try another search or warehouse.</td></tr>`}
+      </tbody></table></div></section>
+    ${selected ? stockDetail(selected) : `<div class="empty-state"><b>No product data available</b>Load products and forecasts to begin.</div>`}
+    <p class="stock-disclaimer">Planning snapshot, not live stock. Dates and use are forecast estimates. Proposed comparisons are illustrative; a rule is active only after approval.</p>`;
 }
 
 function renderCockpit() {
@@ -163,7 +347,7 @@ function renderReviewDetails(response) {
     ].filter(Boolean).join(" · ");
     return `<tr><th>${escapeHTML(item.rule)}<br>${escapeHTML(item.value)} ${escapeHTML(item.unit)}</th><td>${escapeHTML(groups || "No additional scope details")}</td></tr>`;
   }).join("");
-  const changeRows = (review.data_changes || []).map((change) => `<tr><th>Data change</th><td>${escapeHTML(change.warehouse_name || "Warehouse")} · ${escapeHTML(change.value)} ${escapeHTML(change.unit)} · weeks ${(change.weeks || []).join(", ")}</td></tr>`).join("");
+  const changeRows = (review.data_changes || []).map((change) => `<tr><th>Data change</th><td>${escapeHTML([change.warehouse_name, change.supplier_name, change.product_name].filter(Boolean).join(" · ") || "Data")} · ${escapeHTML((change.operation || "set").replaceAll("_", " "))} ${escapeHTML(change.value)} ${escapeHTML(change.unit)} · weeks ${(change.weeks || []).join(", ") || "all"}</td></tr>`).join("");
   const assumptionsRows = (review.assumptions || source.assumptions || []).map((item) => `<tr><th>Assumption</th><td>${escapeHTML(item)}</td></tr>`).join("");
   const validation = review.validation;
   const validationRow = validation ? `<tr><th>Validation</th><td>${validation.planner_feasible ? "Candidate plan is feasible" : "Not feasible"} · ${validation.basic_constraints_valid ? "basic constraints pass" : "basic constraint issue"} · ${validation.active_rules_obeyed ? "active rules pass" : "active rule issue"}</td></tr>` : "";
@@ -254,12 +438,13 @@ function renderSignals() {
 }
 
 function render() {
-  const titles = { cockpit: "Cockpit", data: "Data", rules: "Rules & policies", documents: "Documents", cases: "Evaluation cases", signals: "Signal discovery" };
+  const titles = { stock: "Stock & usage", cockpit: "Cockpit", data: "Data", rules: "Rules & policies", documents: "Documents", cases: "Evaluation cases", signals: "Signal discovery" };
   $("#top-title").textContent = titles[state.view] || "Cockpit";
+  $("#plan-mode-label").textContent = state.stockBusy ? "Checking plan…" : "Current approved plan";
   $("#rule-count-nav").textContent = String(state.rules.length);
   $$(".nav-item[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === state.view));
-  const renderers = { cockpit: renderCockpit, data: renderData, rules: renderRules, documents: renderDocuments, cases: renderCases, signals: renderSignals };
-  viewRoot.innerHTML = (renderers[state.view] || renderCockpit)();
+  const renderers = { stock: renderStock, cockpit: renderCockpit, data: renderData, rules: renderRules, documents: renderDocuments, cases: renderCases, signals: renderSignals };
+  viewRoot.innerHTML = (renderers[state.view] || renderStock)();
   bindViewActions();
   if (state.view === "data" && !state.tableResult) loadTable();
 }
@@ -284,6 +469,40 @@ $("#chat-toggle")?.addEventListener("click", () => {
 function bindViewActions() {
   $$("[data-view]", viewRoot).forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
   $("[data-action='refresh']", viewRoot)?.addEventListener("click", refreshAll);
+  $("#stock-search", viewRoot)?.addEventListener("input", (event) => {
+    state.stockSearch = event.target.value;
+    const selection = event.target.selectionStart;
+    render();
+    const search = $("#stock-search", viewRoot);
+    search.focus();
+    search.setSelectionRange(selection, selection);
+  });
+  $("#stock-warehouse", viewRoot)?.addEventListener("change", (event) => {
+    state.stockWarehouse = event.target.value;
+    render();
+    $("#stock-warehouse", viewRoot)?.focus();
+  });
+  $("#stock-status", viewRoot)?.addEventListener("change", (event) => {
+    state.stockStatus = event.target.value;
+    render();
+    $("#stock-status", viewRoot)?.focus();
+  });
+  $$("[data-stock-select]", viewRoot).forEach((button) => button.addEventListener("click", () => selectStock(button.dataset.stockSelect)));
+  $$("[data-stock-action]", viewRoot).forEach((button) => button.addEventListener("click", () => {
+    const row = (state.insights?.products || []).find((item) => stockKey(item) === button.dataset.stockAction);
+    if (!row) return;
+    selectStock(stockKey(row));
+    if (!row.missing?.length) improveStock(row);
+    else $("#stock-data-value", viewRoot)?.focus();
+  }));
+  $("#stock-data-form", viewRoot)?.addEventListener("submit", submitStockData);
+  $("#stock-data-back", viewRoot)?.addEventListener("click", () => {
+    if (!state.stockOfferDraft || state.stockBusy) return;
+    state.stockOfferDraft.step -= 1;
+    render();
+    $("#stock-data-value", viewRoot)?.focus();
+  });
+  $("#approve-stock-rule", viewRoot)?.addEventListener("click", approveStockRule);
   $("#table-select", viewRoot)?.addEventListener("change", (event) => {
     state.table = event.target.value;
     state.offset = 0;
@@ -307,6 +526,126 @@ function bindViewActions() {
   }));
 }
 
+function selectStock(key) {
+  if (state.stockSelected !== key) state.stockOfferDraft = null;
+  state.stockSelected = key;
+  state.stockError = "";
+  render();
+  $("#stock-detail", viewRoot)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function clearApprovalButtons() {
+  $$(".approve-message", messagesRoot).forEach((button) => {
+    button.disabled = true;
+    button.textContent = "No longer pending";
+  });
+}
+
+async function improveStock(row) {
+  if (state.stockBusy || state.busy) return;
+  state.stockBusy = true;
+  state.stockError = "";
+  state.stockProposal = null;
+  clearApprovalButtons();
+  render();
+  try {
+    const response = await request("/insights/improve", {
+      method: "POST",
+      body: JSON.stringify({ product_id: row.product.id, warehouse_id: row.warehouse.id }),
+    });
+    if (response.type !== "proposal") {
+      state.stockError = response.text || "The improvement could not be proposed.";
+    } else {
+      state.stockProposal = { key: stockKey(row), response };
+      toast("Candidate ready for review. The approved plan has not changed.");
+    }
+  } catch (error) {
+    state.stockError = error.message;
+  } finally {
+    state.stockBusy = false;
+    render();
+    $("#stock-detail", viewRoot)?.focus({ preventScroll: true });
+  }
+}
+
+async function submitStockData(event) {
+  event.preventDefault();
+  if (state.stockBusy || state.busy) return;
+  const row = (state.insights?.products || []).find((item) => stockKey(item) === state.stockSelected);
+  const missing = row?.missing?.[0];
+  if (!missing) return;
+  const value = $("#stock-data-value", viewRoot).value;
+  const payload = {
+    product_id: row.product.id, warehouse_id: row.warehouse.id,
+    supplier_id: missing.supplier_id, field: missing.field, value,
+    retailer_id: missing.retailer_id, week: missing.week,
+  };
+  if (missing.field === "offers") {
+    const draft = state.stockOfferDraft;
+    draft[offerSteps[draft.step].key] = value;
+    if (draft.step < offerSteps.length - 1) {
+      draft.step += 1;
+      render();
+      $("#stock-data-value", viewRoot)?.focus();
+      return;
+    }
+    Object.assign(payload, {
+      supplier_id: draft.supplier_id, price: draft.price,
+      lead_time_weeks: draft.lead_time_weeks, min_order_quantity: draft.min_order_quantity,
+    });
+  }
+  state.stockBusy = true;
+  state.stockError = "";
+  render();
+  try {
+    const result = await request("/insights/data", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    state.stockOfferDraft = null;
+    state.stockProposal = null;
+    clearApprovalButtons();
+    if (!result.next_question && state.stockStatus === "incomplete") state.stockStatus = "all";
+    await refreshAll();
+    toast(result.status === "pending_verification"
+      ? "Detail saved as a draft. Complete the remaining inputs before it can be applied."
+      : "Detail saved. The plan and product analysis were updated.");
+  } catch (error) {
+    state.stockError = error.message;
+  } finally {
+    state.stockBusy = false;
+    render();
+    $("#stock-detail", viewRoot)?.focus({ preventScroll: true });
+  }
+}
+
+async function approveStockRule() {
+  if (!state.stockProposal || state.stockBusy || state.busy) return;
+  const proposalId = state.stockProposal.response.proposal_id;
+  if (!proposalId) {
+    state.stockError = "Request a new improvement before approving.";
+    render();
+    return;
+  }
+  state.stockBusy = true;
+  state.stockError = "";
+  render();
+  try {
+    const plan = await request("/approve", { method: "POST", body: JSON.stringify({ proposal_id: proposalId }) });
+    if (plan.status === "no_pending_proposal") throw new Error("This proposal is no longer pending. Request a new improvement.");
+    state.stockProposal = null;
+    clearApprovalButtons();
+    await refreshAll();
+    toast(plan.explanation || "Rule approved and plan updated.");
+  } catch (error) {
+    state.stockError = error.message;
+  } finally {
+    state.stockBusy = false;
+    render();
+    $("#stock-detail", viewRoot)?.focus({ preventScroll: true });
+  }
+}
+
 async function changePage(delta) {
   state.offset = Math.max(0, state.offset + delta);
   state.tableResult = null;
@@ -327,14 +666,16 @@ async function loadTable() {
 
 async function refreshAll() {
   try {
-    const [overview, rules, cases, documents] = await Promise.all([
+    const [overview, rules, cases, documents, insights] = await Promise.all([
       request("/data/overview"), request("/rules"), request("/cases"), request("/documents"),
+      request("/insights").catch((error) => ({ error: error.message })),
     ]);
     state.overview = overview;
     state.rules = rules.rules || [];
     state.audit = rules.audit || [];
     state.cases = cases.cases || [];
     state.documents = documents.documents || [];
+    state.insights = insights;
     setConnection(true, "Local service connected");
     render();
     toast("Challenge data refreshed.");
@@ -356,8 +697,11 @@ function addMessage(role, text, response = null, files = []) {
       event.currentTarget.textContent = "Applying…";
       try {
         const plan = await request("/approve", { method: "POST", body: "{}" });
+        if (plan.status === "no_pending_proposal") throw new Error("This proposal is no longer pending. Request a new proposal.");
+        clearApprovalButtons();
+        state.stockProposal = null;
         await refreshAll();
-        addMessage("assistant", plan.explanation || "The approved rule was applied.", { type: "proposal" });
+        addMessage("assistant", plan.explanation || "The approved rule was applied.", { type: "answer" });
         toast("Approved. The planner returned an updated plan.");
       } catch (error) {
         event.currentTarget.disabled = false;
@@ -395,21 +739,38 @@ function readAsBase64(file) {
 
 async function sendChat(event) {
   event?.preventDefault();
-  if (state.busy) return;
+  if (state.busy || state.stockBusy) return;
   const input = $("#chat-input");
   const text = input.value.trim();
   const mode = $("#mode-select").value;
   const selected = [...$("#file-input").files];
   if (!text && selected.length === 0) return;
   state.busy = true;
+  state.stockProposal = null;
+  clearApprovalButtons();
   $(".send-button").disabled = true;
   input.value = "";
   $("#file-label").textContent = "Attach file";
   addMessage("user", text || "Please review the attached file.", null, selected);
   try {
     const files = await Promise.all(selected.map(readAsBase64));
-    const response = await request(mode === "preview" ? "/scenario" : "/message", { method: "POST", body: JSON.stringify({ text, files }) });
+    const route = mode === "preview" ? "/scenario" : mode === "insights" ? "/insights/chat" : "/message";
+    const response = await request(route, { method: "POST", body: JSON.stringify({ text, files }) });
     addMessage("assistant", response.text || "The service returned no message.", response);
+    const stockRow = response.analysis || response.insight_products?.[0];
+    if (mode === "insights" && stockRow) {
+      state.stockWarehouse = "all";
+      state.stockStatus = "all";
+      state.stockSearch = "";
+      state.stockSelected = stockKey(stockRow);
+      if (response.type === "proposal") {
+        state.stockProposal = { key: state.stockSelected, response };
+        // The stock dashboard shows the candidate chart and owns its approval.
+        clearApprovalButtons();
+      }
+      setView("stock");
+      $("#stock-detail", viewRoot)?.scrollIntoView({ block: "start" });
+    }
     if (response.type === "proposal" || response.type === "scenario") {
       const currentRules = await request("/rules");
       state.rules = currentRules.rules || [];
@@ -427,8 +788,12 @@ async function sendChat(event) {
 }
 
 async function resetConversation() {
+  if (!window.confirm("Reset the session? This removes approved rules and submitted data, and restores the original dataset.")) return;
   try {
     await request("/reset", { method: "POST", body: "{}" });
+    state.stockProposal = null;
+    state.stockError = "";
+    state.stockOfferDraft = null;
     messagesRoot.innerHTML = `<div class="message assistant-message"><div class="message-avatar"><span class="agnes-orb"></span></div><div class="message-body"><div class="message-name">Agnes <span>NOW</span></div><p>New challenge session started. Send a planning request or attach a policy; I’ll show the rule and plan impact before approval.</p><div class="message-meta">Local challenge workspace</div></div></div>`;
     await refreshAll();
   } catch (error) {

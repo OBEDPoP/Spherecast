@@ -22,6 +22,7 @@ import copy
 import json
 import math
 import sqlite3
+from contextlib import closing
 from datetime import date
 
 REMAINING_STOCK_VALUE = 0.8
@@ -30,7 +31,11 @@ MAX_QUANTITY = 10**9
 
 
 def load_data(database_path: str) -> dict:
-    connection = sqlite3.connect(f"file:{database_path}?mode=ro", uri=True)
+    with closing(sqlite3.connect(f"file:{database_path}?mode=ro", uri=True)) as connection:
+        return _load_data(connection)
+
+
+def _load_data(connection) -> dict:
     connection.row_factory = sqlite3.Row
     settings = connection.execute("SELECT PlanningStart, PlanningWeeks FROM Settings").fetchone()
     planning_start = date.fromisoformat(settings["PlanningStart"])
@@ -75,7 +80,6 @@ def load_data(database_path: str) -> dict:
         week = (date.fromisoformat(row["DeliveryDate"]) - planning_start).days // 7 + 1
         key = (row["ProductId"], row["WarehouseId"], week)
         data["open_arrivals"][key] = data["open_arrivals"].get(key, 0) + row["Quantity"]
-    connection.close()
     return data
 
 

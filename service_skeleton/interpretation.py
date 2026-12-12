@@ -50,11 +50,14 @@ class Constraint(StrictModel):
 
 
 class DataChange(StrictModel):
-    kind: Literal["warehouse_capacity"]
-    warehouse_id: int
-    weeks: list[int]
+    kind: Literal["warehouse_capacity", "supplier_price", "supplier_lead_time"]
+    supplier_id: int | None = None
+    product_id: int | None = None
+    warehouse_id: int | None = None
+    weeks: list[int] = Field(default_factory=list)
     value: float
-    unit: Literal["units", "percent"] = "units"
+    unit: Literal["units", "percent", "euros", "weeks"] = "units"
+    operation: Literal["set", "increase_by", "decrease_by", "percent_change"] = "set"
     explanation: str = ""
 
 
@@ -104,6 +107,9 @@ Rule representation:
 - aggregate_order_limit constrains the sum of quantity, spend (purchase cost only), or count of orders for the selected IDs and weeks.
 - order_multiple applies to each matching order line.
 - warehouse_capacity data changes are percentages of the stored capacity or absolute units and apply only to the listed weeks.
+- supplier_price changes a supplier-product lane's purchase price. Set supplier_id and product_id, and emit one entry per affected lane. Use unit "euros" with operation "set" for a new absolute price, or operation "increase_by"/"decrease_by" for an absolute change. Use unit "percent" for a relative change: operation "increase_by", "decrease_by", or signed "percent_change" (10 means +10%, -5 means -5%). An empty weeks list changes the base price for every week; a non-empty list changes the price only for orders placed in those weeks.
+- supplier_lead_time changes a supplier-product lane's lead time in whole weeks. Set supplier_id, product_id, unit "weeks", and operation "set" (or "increase_by"/"decrease_by") with the whole-number change; emit one entry per affected lane. Leave weeks empty because a lane has one lead time for the whole horizon. Do not invent a lead time for a lane whose stored lead time is missing; report a data_gap instead.
+- A request that changes a value in the data (price, lead time, capacity) still needs approval. Return a proposal with the data change; do not encode the change as a solver constraint.
 - A request can contain multiple constraints in one rule. Prefer a question when multiple interpretations remain plausible. Never decide feasibility from intuition: when a supported rule is clear, return a proposal for deterministic validation and CP-SAT to check. The application, not you, decides whether the rule can be met.
 - Provide concise reviewer-facing reasoning, assumptions, and exact supporting quotes. Do not provide hidden chain-of-thought.
 """

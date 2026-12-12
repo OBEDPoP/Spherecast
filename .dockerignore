@@ -1,7 +1,16 @@
 ﻿.env
 .git
 .venv
+.agents
+.codex
+.vscode
+__MACOSX
 __pycache__
 *.pyc
+*.original.sqlite
+.agnes_state.json
+.agnes_state.json.tmp
 report.json
 plan.json
+challenge-evaluation.json
+challenge-regression.json

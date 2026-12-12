@@ -18,7 +18,7 @@ import os
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from datetime import date
 
 from dotenv import load_dotenv
@@ -71,8 +71,8 @@ class Data:
 
 
 def load_data(database_path: str) -> Data:
-    with observation("planner-load-data", {"database_path": database_path}) as span:
-        connection = sqlite3.connect(f"file:{database_path}?mode=ro", uri=True)
+    with observation("planner-load-data", {"database_path": database_path}) as span, \
+         closing(sqlite3.connect(f"file:{database_path}?mode=ro", uri=True)) as connection:
         connection.row_factory = sqlite3.Row
         settings = connection.execute("SELECT PlanningStart, PlanningWeeks FROM Settings").fetchone()
         planning_start = date.fromisoformat(settings["PlanningStart"])
@@ -82,6 +82,7 @@ def load_data(database_path: str) -> Data:
             row["Id"]: {
                 "name": row["Name"],
                 "category": row["Category"],
+                "shelf_life_days": row["ShelfLifeDays"],
                 "storage_cost": row["StorageCost"],
                 "shortage_cost": row["ShortageCost"],
             }
@@ -103,6 +104,7 @@ def load_data(database_path: str) -> Data:
                 # Without a lead time, nobody knows when an order arrives.
                 skipped_lanes.append({
                     "SupplierId": row["SupplierId"], "ProductId": row["ProductId"], "reason": "lead time is missing",
+                    "price": row["Price"],
                 })
                 continue
             lanes[row["SupplierId"], row["ProductId"]] = {
@@ -127,7 +129,6 @@ def load_data(database_path: str) -> Data:
             week = (date.fromisoformat(row["DeliveryDate"]) - planning_start).days // 7 + 1
             key = (row["ProductId"], row["WarehouseId"], week)
             open_arrivals[key] = open_arrivals.get(key, 0) + row["Quantity"]
-        connection.close()
         data = Data(
             weeks, planning_start, products, suppliers, lanes, warehouses, demand, stock, open_arrivals, lowest_price,
             skipped_lanes,

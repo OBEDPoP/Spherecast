@@ -3,6 +3,8 @@
 __pycache__/
 *.py[cod]
 *.original.sqlite
+.agnes_state.json
+.agnes_state.json.tmp
 plan.json
 report.json
 challenge-evaluation.json

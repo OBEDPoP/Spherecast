@@ -11,12 +11,14 @@ import os
 import shutil
 import sqlite3
 import sys
+import tempfile
+import threading
 import uuid
 import csv
 import copy
 import math
 import re
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -37,10 +39,14 @@ sys.path.insert(0, str(KIT / "tests"))
 import checker  # noqa: E402
 from interpretation import Constraint, Evidence, RuleInterpretation, Scope, interpret_request  # noqa: E402
 from rule_engine import RuleValidationError, apply_rule_data, checker_rules, review_constraints, solve_rules, validate_rule  # noqa: E402
+import insights  # noqa: E402
 
 DB_PATH = Path(os.environ.get("DB_PATH", KIT / "data" / "db.sqlite"))
 # The original data, so that a reset can restore it.
 ORIGINAL_DB_PATH = DB_PATH.with_suffix(".original.sqlite")
+# Rules, audit trail and user-submitted data gaps live next to the database so
+# that /reset can clear them without touching the (restored) dataset.
+STATE_FILE = DB_PATH.with_name(".agnes_state.json")
 PORT = int(os.environ.get("PORT", "8000"))
 LANGFUSE_ENABLED = (
     os.environ.get("LANGFUSE_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
@@ -127,20 +133,173 @@ class State:
         self.plan = None
         self.basic_plan = None
         self.session_id = None
+        self.insights_overrides = []
+        self.insights_drafts = []
+        self._lock = threading.RLock()
 
     def reset(self):
         shutil.copyfile(ORIGINAL_DB_PATH, DB_PATH)
         self.rules, self.pending_proposal, self.pending_scenario = [], None, None
         self.history, self.audit = [], []
+        self.insights_overrides = []
+        self.insights_drafts = []
         self.session_id = f"spherecast-{uuid.uuid4().hex}"
         if self.basic_plan is None:
-            self.basic_plan = calculate_plan(self.rules)
+            self.basic_plan = _initial_plan(self.rules)
+        if self.basic_plan is None:
+            raise RuntimeError("Could not calculate the basic plan.")
         self.plan = self.basic_plan
+        _delete_state_file()
+
+    def boot(self):
+        """Restore persisted rules/audit, or start from a clean dataset."""
+        saved = _read_state_file()
+        if saved is None:
+            self.reset()
+            return
+        with self._lock:
+            self.insights_overrides = list(saved.get("overrides") or [])
+            self.insights_drafts = list(saved.get("drafts") or [])
+            for override in self.insights_overrides:
+                _apply_override_to_db(override)
+            self.rules = list(saved.get("rules") or [])
+            self.audit = list(saved.get("audit") or [])
+            self.session_id = f"spherecast-{uuid.uuid4().hex}"
+            self.plan = _initial_plan(self.rules)
+            if self.plan is None:
+                raise RuntimeError("Could not restore a plan for the saved rules and data.")
+            self.basic_plan = self.plan if not self.rules and not self.insights_overrides else None
 
 
-def calculate_plan(rules: list) -> dict:
+def _read_state_file() -> dict | None:
+    try:
+        saved = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        if not isinstance(saved, dict):
+            raise ValueError("Saved state must be an object.")
+        return saved
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        raise RuntimeError("Cannot read saved state; the database was left unchanged.") from error
+
+
+def _save_state_file(*, strict: bool = False) -> None:
+    with STATE._lock:
+        payload = {
+            "rules": STATE.rules,
+            "audit": STATE.audit,
+            "overrides": STATE.insights_overrides,
+            "drafts": STATE.insights_drafts,
+        }
+        temporary = STATE_FILE.with_suffix(".json.tmp")
+        try:
+            temporary.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            temporary.replace(STATE_FILE)
+        except OSError as error:  # pragma: no cover - disk protection
+            if strict:
+                raise
+            print(f"Could not persist state: {error}", flush=True)
+
+
+def _delete_state_file() -> None:
+    try:
+        STATE_FILE.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError:  # pragma: no cover - disk protection
+        pass
+
+
+def _apply_override_to_db(override: dict, db_path: Path | None = None, *, connection=None) -> None:
+    field = override.get("field")
+    value = override.get("value")
+    own_connection = connection is None
+    connection = connection or sqlite3.connect(db_path or DB_PATH)
+    try:
+        if field == "shelf_life_days":
+            cursor = connection.execute(
+                "UPDATE Product SET ShelfLifeDays = ? WHERE Id = ?",
+                (int(value), int(override["product_id"])),
+            )
+        elif field == "lead_time_weeks":
+            cursor = connection.execute(
+                "UPDATE Supplier_Product SET LeadTimeWeeks = ? WHERE SupplierId = ? AND ProductId = ?",
+                (int(value), int(override["supplier_id"]), int(override["product_id"])),
+            )
+        elif field == "min_order_quantity":
+            cursor = connection.execute(
+                "UPDATE Supplier_Product SET MinOrderQuantity = ? WHERE SupplierId = ? AND ProductId = ?",
+                (int(value), int(override["supplier_id"]), int(override["product_id"])),
+            )
+        elif field == "stock":
+            if not connection.execute("SELECT 1 FROM Product WHERE Id = ?", (int(override["product_id"]),)).fetchone():
+                raise ValueError("Unknown product.")
+            if not connection.execute("SELECT 1 FROM Warehouse WHERE Id = ?", (int(override["warehouse_id"]),)).fetchone():
+                raise ValueError("Unknown warehouse.")
+            cursor = connection.execute(
+                "INSERT INTO Stock (ProductId, WarehouseId, Quantity) VALUES (?, ?, ?) "
+                "ON CONFLICT(ProductId, WarehouseId) DO UPDATE SET Quantity = excluded.Quantity",
+                (int(override["product_id"]), int(override["warehouse_id"]), int(value)),
+            )
+        elif field == "forecast":
+            product_id = int(override["product_id"])
+            retailer_id = int(override["retailer_id"])
+            week = int(override["week"])
+            if not connection.execute("SELECT 1 FROM Product WHERE Id = ?", (product_id,)).fetchone():
+                raise ValueError("Unknown product.")
+            if not connection.execute(
+                "SELECT 1 FROM Retailer WHERE Id = ? AND WarehouseId = ?",
+                (retailer_id, int(override["warehouse_id"])),
+            ).fetchone():
+                raise ValueError("The retailer does not belong to that warehouse.")
+            settings = connection.execute("SELECT PlanningWeeks FROM Settings").fetchone()
+            if not settings or week < 1 or week > settings[0]:
+                raise ValueError("Forecast week must be within the planning horizon.")
+            existing = connection.execute(
+                "SELECT Quantity FROM Forecast WHERE ProductId = ? AND RetailerId = ? AND Week = ?",
+                (product_id, retailer_id, week),
+            ).fetchone()
+            if existing:
+                if existing[0] != value:
+                    raise ValueError("A forecast already exists for this retailer and week; it was not overwritten.")
+                return
+            cursor = connection.execute(
+                "INSERT INTO Forecast (ProductId, RetailerId, Week, Quantity) VALUES (?, ?, ?, ?)",
+                (product_id, retailer_id, week, value),
+            )
+        elif field == "offers":
+            product_id, supplier_id = int(override["product_id"]), int(override["supplier_id"])
+            if not connection.execute("SELECT 1 FROM Product WHERE Id = ?", (product_id,)).fetchone():
+                raise ValueError("Unknown product.")
+            if not connection.execute("SELECT 1 FROM Supplier WHERE Id = ?", (supplier_id,)).fetchone():
+                raise ValueError("Unknown supplier; add the supplier to the source data first.")
+            values = (override["price"], override["lead_time_weeks"], override["min_order_quantity"])
+            existing = connection.execute(
+                "SELECT Price, LeadTimeWeeks, MinOrderQuantity FROM Supplier_Product WHERE SupplierId = ? AND ProductId = ?",
+                (supplier_id, product_id),
+            ).fetchone()
+            if existing:
+                if existing != values:
+                    raise ValueError("A supplier offer already exists for this product; it was not overwritten.")
+                return
+            cursor = connection.execute(
+                "INSERT INTO Supplier_Product (SupplierId, ProductId, Price, LeadTimeWeeks, MinOrderQuantity) VALUES (?, ?, ?, ?, ?)",
+                (supplier_id, product_id, *values),
+            )
+        else:
+            raise ValueError("Unknown data field.")
+        if cursor.rowcount != 1:
+            raise ValueError("No matching product or supplier offer was found.")
+        if own_connection:
+            connection.commit()
+    finally:
+        if own_connection:
+            connection.close()
+
+
+def calculate_plan(rules: list, db_path: Path | None = None) -> dict:
     with observation("calculate-plan", {"active_rule_count": len(rules)}) as span:
-        result, _, _, _ = solve_rules(str(DB_PATH), rules)
+        result, _, _, _ = solve_rules(str(db_path or DB_PATH), rules)
         if result is None:
             return None
         response = {
@@ -148,6 +307,10 @@ def calculate_plan(rules: list) -> dict:
             "metrics": result["metrics"],
             "explanation": f"Optimized plan with {len(rules)} active rule(s).",
         }
+        if _planning_data_incomplete(Path(db_path or DB_PATH)):
+            response["explanation"] += (
+                " Some source data is incomplete; forecasts use only recorded retailer entries."
+            )
         if span is not None:
             span.update(output={
                 "status": result["status"],
@@ -156,6 +319,17 @@ def calculate_plan(rules: list) -> dict:
                 "cost": result["metrics"]["cost"],
             })
         return response
+
+
+def _initial_plan(rules: list) -> dict | None:
+    gap = _planner_input_gap(planner.load_data(str(DB_PATH)))
+    if gap:
+        return {
+            "orders": [],
+            "status": "unavailable",
+            "explanation": gap + " No verified plan is available; no missing input was estimated.",
+        }
+    return calculate_plan(rules)
 
 
 def _apply_operation(active_rules: list[dict], proposal: dict) -> list[dict]:
@@ -195,6 +369,473 @@ def _impact(before: dict | None, after: dict | None) -> dict:
         "cost_delta": delta("cost"),
         "lost_sales_delta": delta("lost_sales_units"),
         "order_line_delta": delta("order_lines"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Stock & usage analysis (deterministic; no language model involved)
+# ---------------------------------------------------------------------------
+
+@contextmanager
+def _insights_database(*, include_drafts=True):
+    if not include_drafts or not STATE.insights_drafts:
+        yield DB_PATH
+        return
+    with tempfile.TemporaryDirectory() as directory:
+        candidate = Path(directory) / "draft.sqlite"
+        with closing(sqlite3.connect(DB_PATH)) as source, closing(sqlite3.connect(candidate)) as destination:
+            source.backup(destination)
+        for draft in STATE.insights_drafts:
+            _apply_override_to_db(draft, candidate)
+        yield candidate
+
+
+def _load_insights_inputs(path):
+    data, _ = apply_rule_data(planner.load_data(str(path)), STATE.rules)
+    offers = insights.load_offers(str(path))
+    history = insights.load_order_history(str(path))
+    data.insight_retailers, data.insight_forecast_keys = insights.load_forecast_context(str(path))
+    for offer in offers:
+        lane = data.lanes.get((offer["SupplierId"], offer["ProductId"]))
+        if lane:
+            offer["Price"] = lane["price"]
+            offer["LeadTimeWeeks"] = lane["lead_time_weeks"]
+            offer["MinOrderQuantity"] = lane["min_order_quantity"]
+    return data, offers, history
+
+
+def _insights_inputs(*, include_drafts=True):
+    with _insights_database(include_drafts=include_drafts) as path:
+        return _load_insights_inputs(path)
+
+
+def _draft_affects(product_id: int, warehouse_id: int) -> bool:
+    return any(
+        draft["product_id"] == product_id
+        and (draft["field"] not in {"stock", "forecast"} or draft.get("warehouse_id") == warehouse_id)
+        for draft in STATE.insights_drafts
+    )
+
+
+def _insights_plan_orders() -> list[dict]:
+    return [
+        order for order in (STATE.plan or {}).get("orders", [])
+        if not _draft_affects(order["ProductId"], order["WarehouseId"])
+    ]
+
+
+def _mark_draft(row: dict) -> None:
+    has_draft = _draft_affects(row["product"]["id"], row["warehouse"]["id"])
+    plan_available = bool(STATE.plan) and STATE.plan.get("status") != "unavailable"
+    row["methodology"]["draft_pending"] = has_draft
+    row["methodology"]["current_plan_available"] = plan_available and not has_draft
+    if (STATE.plan or {}).get("status") == "unavailable":
+        row["methodology"]["data_status"] = "No verified plan is available; projections exclude new orders."
+    if has_draft:
+        row["methodology"]["data_status"] = "Includes unverified submitted data; no approved plan is projected for this row."
+
+
+def _analysis_rows() -> list[dict]:
+    data, offers, history = _insights_inputs()
+    rows = insights.analyze_all(data, offers, history, STATE.rules, _insights_plan_orders())
+    for row in rows:
+        _mark_draft(row)
+    return rows
+
+
+def insights_overview() -> dict:
+    rows = _analysis_rows()
+    return {
+        "summary": insights.summarize(rows),
+        "suggestions": insights.suggested_rules(rows),
+        "products": rows,
+        "rules": [
+            {"id": rule.get("id"), "name": rule.get("name"), "description": rule.get("description")}
+            for rule in STATE.rules
+        ],
+        "plan_metrics": _plan_metrics(STATE.plan),
+        "plan_status": (
+            "unavailable" if (STATE.plan or {}).get("status") == "unavailable"
+            else "approved" if STATE.plan else "none"
+        ),
+        "has_pending_data": bool(STATE.insights_drafts),
+    }
+
+
+def insights_product(
+    product_id: int, warehouse_id: int | None, *, database_path=None, plan_orders=None, pending_data=False,
+) -> dict:
+    data, offers, history = (
+        _load_insights_inputs(database_path) if database_path is not None else _insights_inputs()
+    )
+    if product_id not in data.products:
+        raise KeyError("Unknown product")
+    if plan_orders is None:
+        plan_orders = _insights_plan_orders()
+    if warehouse_id is None:
+        candidates = [
+            insights.analyze_product(data, product_id, warehouse, offers, history, STATE.rules, plan_orders)
+            for warehouse in data.warehouses
+        ]
+        candidates = [row for row in candidates if row]
+        for row in candidates:
+            if database_path is None:
+                _mark_draft(row)
+            elif pending_data:
+                row["methodology"]["data_status"] = "Includes unverified submitted data; no approved plan is projected for this row."
+        return {
+            "products": candidates,
+            "next_question": next((row["missing"][0] for row in candidates if row["missing"]), None),
+        }
+    analysis = insights.analyze_product(
+        data, product_id, warehouse_id, offers, history, STATE.rules, plan_orders,
+    )
+    if analysis is None:
+        raise KeyError("Unknown product or warehouse")
+    if database_path is None:
+        _mark_draft(analysis)
+    elif pending_data:
+        analysis["methodology"]["data_status"] = "Includes unverified submitted data; no approved plan is projected for this row."
+    next_question = analysis["missing"][0] if analysis["missing"] else None
+    return {"products": [analysis], "next_question": next_question}
+
+
+def _whole_number(value, label: str, *, positive: bool = False) -> int:
+    try:
+        number = float(value)
+        if isinstance(value, bool) or not math.isfinite(number) or not number.is_integer():
+            raise ValueError
+        result = int(number)
+        if result > 2**63 - 1 or result < 0:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"{label} must be a non-negative whole number.")
+    if positive and result == 0:
+        raise ValueError(f"{label} must be greater than zero.")
+    return result
+
+
+def _planning_data_incomplete(path: Path) -> bool:
+    with closing(sqlite3.connect(path)) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if not {"Product", "Warehouse", "Stock", "Supplier_Product", "Retailer", "Forecast", "Settings"} <= tables:
+            return False
+        if connection.execute(
+            "SELECT 1 FROM Product p CROSS JOIN Warehouse w "
+            "LEFT JOIN Stock s ON s.ProductId=p.Id AND s.WarehouseId=w.Id "
+            "WHERE s.ProductId IS NULL LIMIT 1"
+        ).fetchone():
+            return True
+        if connection.execute(
+            "SELECT 1 FROM Product p WHERE NOT EXISTS "
+            "(SELECT 1 FROM Supplier_Product sp WHERE sp.ProductId=p.Id) LIMIT 1"
+        ).fetchone():
+            return True
+        if connection.execute(
+            "SELECT 1 FROM Warehouse w WHERE NOT EXISTS "
+            "(SELECT 1 FROM Retailer r WHERE r.WarehouseId=w.Id) LIMIT 1"
+        ).fetchone():
+            return True
+        weeks = connection.execute("SELECT PlanningWeeks FROM Settings").fetchone()[0]
+        for week in range(1, weeks + 1):
+            if connection.execute(
+                "SELECT 1 FROM Product p CROSS JOIN Retailer r "
+                "LEFT JOIN Forecast f ON f.ProductId=p.Id AND f.RetailerId=r.Id AND f.Week=? "
+                "WHERE f.ProductId IS NULL LIMIT 1", (week,)
+            ).fetchone():
+                return True
+    return False
+
+
+def _planner_input_gap(data: planner.Data) -> str | None:
+    for product_id, product in data.products.items():
+        if product_id not in data.lowest_price:
+            return f"No supplier price is available for {product['name']}."
+        for warehouse_id, warehouse in data.warehouses.items():
+            if (product_id, warehouse_id) not in data.stock:
+                return f"Stock is missing for {product['name']} in {warehouse['name']}."
+            for week in data.weeks:
+                if (product_id, warehouse_id, week) not in data.demand:
+                    return f"Forecast is missing for {product['name']} in {warehouse['name']}, week {week}."
+    return None
+
+
+def _drafts_ready(path: Path, drafts: list[dict]) -> bool:
+    data = planner.load_data(str(path))
+    retailers, forecast_keys = insights.load_forecast_context(str(path))
+    product_id = drafts[0]["product_id"]
+    warehouses = (
+        data.warehouses if any(item["field"] not in {"stock", "forecast"} for item in drafts)
+        else {item["warehouse_id"] for item in drafts}
+    )
+    if product_id not in data.lowest_price:
+        return False
+    for warehouse_id in warehouses:
+        if (product_id, warehouse_id) not in data.stock or not retailers.get(warehouse_id):
+            return False
+        if any(
+            (product_id, retailer["id"], week) not in forecast_keys
+            for retailer in retailers[warehouse_id] for week in data.weeks
+        ):
+            return False
+    return True
+
+
+def _override_key(item: dict) -> tuple:
+    return tuple(item.get(key) for key in ("field", "product_id", "warehouse_id", "supplier_id", "retailer_id", "week"))
+
+
+def submit_insight_data(payload: dict) -> dict:
+    field = str(payload.get("field", "")).strip()
+    product_id = _whole_number(payload.get("product_id"), "Product ID", positive=True)
+    warehouse_id = payload.get("warehouse_id")
+    supplier_id = payload.get("supplier_id")
+    if field not in {"shelf_life_days", "lead_time_weeks", "min_order_quantity", "stock", "forecast", "offers"}:
+        raise ValueError("This field cannot be submitted from the dashboard.")
+    if warehouse_id not in (None, ""):
+        warehouse_id = _whole_number(warehouse_id, "Warehouse ID", positive=True)
+
+    override = {"field": field, "product_id": product_id}
+    if field != "offers":
+        override["value"] = _whole_number(
+            payload.get("value"), "The submitted value",
+            positive=field in {"shelf_life_days", "lead_time_weeks", "min_order_quantity"},
+        )
+    if field in {"lead_time_weeks", "min_order_quantity"}:
+        if supplier_id in (None, ""):
+            raise ValueError("Choose the supplier that provides this value.")
+        override["supplier_id"] = _whole_number(supplier_id, "Supplier ID", positive=True)
+    elif field in {"stock", "forecast", "offers"}:
+        if warehouse_id in (None, ""):
+            raise ValueError("Choose the warehouse.")
+        if field != "offers":
+            override["warehouse_id"] = warehouse_id
+    if field == "forecast":
+        override["retailer_id"] = _whole_number(payload.get("retailer_id"), "Retailer ID", positive=True)
+        override["week"] = _whole_number(payload.get("week"), "Week", positive=True)
+    elif field == "offers":
+        override["supplier_id"] = _whole_number(supplier_id, "Supplier ID", positive=True)
+        try:
+            price = float(payload.get("price"))
+            if isinstance(payload.get("price"), bool) or not math.isfinite(price) or price <= 0:
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Price must be a positive finite number.")
+        override["price"] = price
+        override["lead_time_weeks"] = _whole_number(payload.get("lead_time_weeks"), "Lead time", positive=True)
+        override["min_order_quantity"] = _whole_number(payload.get("min_order_quantity"), "Minimum order quantity", positive=True)
+
+    with STATE._lock:
+        with tempfile.TemporaryDirectory() as directory:
+            candidate_db = Path(directory) / "candidate.sqlite"
+            with closing(sqlite3.connect(DB_PATH)) as source, closing(sqlite3.connect(candidate_db)) as destination:
+                source.backup(destination)
+            if warehouse_id not in (None, ""):
+                with closing(sqlite3.connect(candidate_db)) as connection:
+                    if not connection.execute("SELECT 1 FROM Warehouse WHERE Id = ?", (int(warehouse_id),)).fetchone():
+                        raise ValueError("Unknown warehouse.")
+            remaining_drafts = [item for item in STATE.insights_drafts if item["product_id"] != product_id]
+            drafts = [
+                item for item in STATE.insights_drafts
+                if item["product_id"] == product_id and _override_key(item) != _override_key(override)
+            ]
+            drafts.append(override)
+            for item in drafts:
+                _apply_override_to_db(item, candidate_db)
+            if remaining_drafts and _planner_input_gap(planner.load_data(str(candidate_db))):
+                # A plan can depend on missing inputs from more than one product.
+                # Try the full repair together, while keeping independent drafts staged.
+                combined_db = Path(directory) / "combined.sqlite"
+                shutil.copyfile(candidate_db, combined_db)
+                for item in remaining_drafts:
+                    _apply_override_to_db(item, combined_db)
+                combined = drafts + remaining_drafts
+                groups = {
+                    key: [item for item in combined if item["product_id"] == key]
+                    for key in {item["product_id"] for item in combined}
+                }
+                if not _planner_input_gap(planner.load_data(str(combined_db))) and all(
+                    _drafts_ready(combined_db, group) for group in groups.values()
+                ):
+                    candidate_db, drafts, remaining_drafts = combined_db, combined, []
+            incomplete = _planning_data_incomplete(candidate_db) and (
+                not _drafts_ready(candidate_db, drafts) or bool(_planner_input_gap(planner.load_data(str(candidate_db))))
+            )
+            candidate_plan = None if incomplete else calculate_plan(STATE.rules, candidate_db)
+            if not incomplete and candidate_plan is None:
+                raise ValueError("The updated data could not be verified with the active rules; nothing changed.")
+            analysis = insights_product(
+                product_id, warehouse_id, database_path=candidate_db,
+                plan_orders=[] if incomplete else candidate_plan.get("orders", []),
+                pending_data=incomplete,
+            )
+            if warehouse_id not in (None, ""):
+                product_row = next(
+                    row for row in analysis["products"]
+                    if int(row["warehouse"]["id"]) == warehouse_id
+                )
+            else:
+                product_row = analysis["products"][0]
+
+        old_overrides, old_drafts = STATE.insights_overrides, STATE.insights_drafts
+        if incomplete:
+            STATE.insights_drafts = remaining_drafts + drafts
+        else:
+            keys = {_override_key(item) for item in drafts}
+            STATE.insights_overrides = [item for item in STATE.insights_overrides if _override_key(item) not in keys] + drafts
+            STATE.insights_drafts = remaining_drafts
+        saved = False
+        try:
+            _save_state_file(strict=True)
+            saved = True
+            if not incomplete:
+                if len(drafts) == 1:
+                    _apply_override_to_db(override)
+                else:
+                    with closing(sqlite3.connect(DB_PATH)) as connection:
+                        try:
+                            for item in drafts:
+                                _apply_override_to_db(item, connection=connection)
+                            connection.commit()
+                        except Exception:
+                            connection.rollback()
+                            raise
+        except Exception:
+            STATE.insights_overrides, STATE.insights_drafts = old_overrides, old_drafts
+            if saved:
+                _save_state_file(strict=True)
+            raise
+        if not incomplete:
+            STATE.plan = candidate_plan
+            STATE.pending_proposal = None
+            STATE.pending_scenario = None
+
+    return {
+        "status": "pending_verification" if incomplete else "ok",
+        "field": field,
+        "analysis": product_row,
+        "next_question": product_row["missing"][0] if product_row["missing"] else None,
+    }
+
+
+def propose_improvement(product_id: int, warehouse_id: int, *, request_text: str | None = None) -> dict:
+    with STATE._lock:
+        return _propose_improvement_locked(product_id, warehouse_id, request_text=request_text)
+
+
+def _propose_improvement_locked(product_id: int, warehouse_id: int, *, request_text: str | None = None) -> dict:
+    """Create a pending rule from the deterministic buying-plan analysis."""
+    STATE.pending_proposal = None
+    STATE.pending_scenario = None
+    has_draft = _draft_affects(product_id, warehouse_id)
+    data, offers, history = _insights_inputs(include_drafts=has_draft)
+    plan_orders = [] if has_draft else (STATE.plan or {}).get("orders", []) or []
+    analysis = insights.analyze_product(
+        data, product_id, warehouse_id, offers, history, STATE.rules, plan_orders,
+    )
+    if analysis is None:
+        return {"type": "error", "text": "I could not find that product in that warehouse."}
+    if analysis["missing"]:
+        question = analysis["missing"][0]
+        return {
+            "type": "data_gap",
+            "text": question["question"],
+            "missing": question,
+            "analysis": analysis,
+        }
+    if has_draft:
+        return {
+            "type": "data_gap",
+            "text": "This product has submitted data awaiting plan verification. The active plan is unchanged.",
+            "analysis": analysis,
+        }
+    if _planning_data_incomplete(DB_PATH):
+        gap = _planner_input_gap(planner.load_data(str(DB_PATH)))
+        if gap:
+            return {"type": "data_gap", "text": gap + " The planner cannot verify a candidate without it.", "analysis": analysis}
+    rule = insights.build_improvement_rule(analysis)
+    proposed_rule = {
+        **rule,
+        "id": _next_rule_id(STATE),
+        "operation": "add",
+        "source": {
+            **rule["source"],
+            "request_text": request_text or rule["source"]["request_text"],
+        },
+        "review": {
+            **rule["review"],
+            "original_request": request_text or rule["review"]["original_request"],
+        },
+    }
+    try:
+        validate_rule(proposed_rule, data)
+        rules_after = _apply_operation(STATE.rules, {"operation": "add", "rule": proposed_rule, "target_rule_id": None})
+    except RuleValidationError as error:
+        return {"type": "data_gap", "text": str(error), "analysis": analysis}
+
+    candidate, _, _, candidate_status = solve_rules(
+        str(DB_PATH), rules_after,
+        hint_orders=(STATE.plan or {}).get("orders", []) if STATE.rules else None,
+    )
+    if candidate is None:
+        if candidate_status != "INFEASIBLE":
+            return {**solver_failure_response(candidate_status), "analysis": analysis}
+        return {
+            "type": "decline",
+            "text": (
+                "The planner could not build a feasible plan with this stock band, "
+                f"so nothing changed ({candidate_status})."
+            ),
+            "analysis": analysis,
+        }
+    after_plan = {
+        "orders": candidate["orders"],
+        "metrics": candidate["metrics"],
+        "explanation": "Candidate plan after applying the proposed stock band.",
+    }
+    proposed_rule["review"]["validation"] = {
+        "planner_feasible": True,
+        "basic_constraints_valid": candidate["metrics"]["basic_constraints_valid"],
+        "active_rules_obeyed": candidate["metrics"]["active_rules_obeyed"],
+        "plan_status": candidate["status"],
+    }
+    impact = _impact(STATE.plan, after_plan)
+    candidate_analysis = insights.analyze_product(
+        data, product_id, warehouse_id, offers, history, STATE.rules, after_plan["orders"],
+    )
+    proposal_id = uuid.uuid4().hex
+    with STATE._lock:
+        STATE.pending_proposal = {
+            "proposal_id": proposal_id,
+            "rule": proposed_rule,
+            "operation": "add",
+            "target_rule_id": None,
+            "rules_after": rules_after,
+            "plan_after": after_plan,
+        }
+        STATE.pending_scenario = None
+        STATE.audit.append({
+            "event": "proposed",
+            "rule_id": proposed_rule["id"],
+            "rule_name": proposed_rule["name"],
+            "operation": "add",
+            "request_text": proposed_rule["review"]["original_request"],
+            "actor": proposed_rule["source"]["requested_by"],
+            "source": proposed_rule["source"],
+        })
+        _save_state_file()
+    return {
+        "type": "proposal",
+        "proposal_id": proposal_id,
+        "text": (
+            f"Proposed stock band for {analysis['product']['name']} in {analysis['warehouse']['name']}: "
+            f"{analysis['rule_text']} Approve to use it in the plan."
+        ),
+        "rule": proposed_rule,
+        "impact": impact,
+        "analysis": analysis,
+        "comparison": analysis["comparison"],
+        "candidate_analysis": candidate_analysis,
     }
 
 
@@ -456,7 +1097,9 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
             "data_changes": [
                 {
                     **item.model_dump(mode="json"),
-                    "warehouse_name": base_data.warehouses[item.warehouse_id]["name"],
+                    "warehouse_name": base_data.warehouses.get(item.warehouse_id, {}).get("name"),
+                    "supplier_name": base_data.suppliers.get(item.supplier_id, {}).get("name"),
+                    "product_name": base_data.products.get(item.product_id, {}).get("name"),
                 }
                 for item in parsed.data_changes
             ],
@@ -465,18 +1108,24 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
         "status": "pending_approval",
     }
     try:
-        validate_rule(proposed_rule, base_data)
         rules_after = _apply_operation(state.rules, {"operation": operation, "rule": proposed_rule, "target_rule_id": parsed.target_rule_id})
+        # Always calculate a candidate against every active rule before showing it.
+        candidate, _, _, candidate_status = solve_rules(
+            str(DB_PATH), rules_after,
+            hint_orders=(state.plan or {}).get("orders", []) if state.rules else None,
+        )
     except RuleValidationError as error:
         response = {"type": "data_gap", "text": str(error)}
         state.history.append({"role": "assistant", "text": response["text"]})
         return response
+    except KeyError:
+        gap = _planner_input_gap(planner.load_data(str(DB_PATH)))
+        if not gap:
+            raise
+        response = {"type": "data_gap", "text": gap + " The planner cannot verify a candidate without it."}
+        state.history.append({"role": "assistant", "text": response["text"]})
+        return response
 
-    # Always calculate a candidate against every active rule before showing it.
-    candidate, _, _, candidate_status = solve_rules(
-        str(DB_PATH), rules_after,
-        hint_orders=(state.plan or {}).get("orders", []) if state.rules else None,
-    )
     if candidate is None:
         if candidate_status != "INFEASIBLE":
             response = solver_failure_response(candidate_status)
@@ -562,6 +1211,7 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
             "actor": "Challenge interface caller (identity unverified)",
             "source": proposed_rule["source"],
         })
+        _save_state_file()
         response = {
             "type": "proposal",
             "text": f"Proposed {operation}: {summary}.{impact_text} Review the evidence and approve to activate it.",
@@ -602,10 +1252,131 @@ def solver_failure_response(status: str | None) -> dict:
     }
 
 
+def _match_products(text: str, data: planner.Data) -> list[tuple[int, dict]]:
+    lowered = text.casefold()
+    matches = [
+        (product_id, product)
+        for product_id, product in data.products.items()
+        if product["name"].casefold() in lowered
+        or (product.get("sku") and str(product["sku"]).casefold() in lowered)
+    ]
+    # Prefer the longest product name so "Olive Oil 500 ml" beats "Olive Oil".
+    return sorted(matches, key=lambda item: len(item[1]["name"]), reverse=True)
+
+
+def _insight_chat_response(text: str) -> dict | None:
+    """Answer stock/usage questions deterministically so they never loop."""
+    lowered = text.casefold()
+    wants_improve = bool(re.search(r"\b(improve|fix|optimise|optimize|restock plan)\b", lowered))
+    data_keywords = (
+        "stock", "usage", "consume", "consumption", "restock", "reorder", "cover",
+        "shelf life", "shelf-life", "forecast", "stockout", "stock out", "stagnant",
+        "overstock", "missing data", "submit data", "stock band", "buying plan",
+    )
+    if not wants_improve and not any(word in lowered for word in data_keywords):
+        return None
+    data = planner.load_data(str(DB_PATH))
+    matches = _match_products(text, data)
+    if wants_improve:
+        if not matches:
+            overview = insights_overview()
+            lines = [
+                f"• {item['title']} — {item['reason']}"
+                for item in overview["suggestions"][:4]
+            ]
+            return {
+                "type": "question",
+                "text": (
+                    "Which product should I improve? Mention the product name, for example "
+                    "\"improve Olive Oil 500 ml\".\n" + "\n".join(lines)
+                ),
+            }
+        product_id, product = matches[0]
+        rows = [
+            row for row in _analysis_rows() if row["product"]["id"] == product_id
+        ]
+        if not rows:
+            return {"type": "error", "text": "I could not analyse that product."}
+        target = max(rows, key=lambda row: float(row["parameters"].get("value_at_risk") or 0))
+        if len(rows) > 1:
+            named = [
+                row for row in rows
+                if row["warehouse"]["name"].casefold() in lowered
+            ]
+            if not named:
+                return {
+                    "type": "question",
+                    "text": f"Which warehouse for {product['name']}? "
+                    + ", ".join(row["warehouse"]["name"] for row in rows) + ".",
+                }
+            target = named[0]
+        return propose_improvement(
+            product_id, target["warehouse"]["id"], request_text=text,
+        )
+
+    if matches:
+        rows = [
+            row for row in _analysis_rows() if row["product"]["id"] == matches[0][0]
+        ]
+        if rows:
+            lines = []
+            for row in rows:
+                p = row["parameters"]
+                stock = f"{p['stock_now']:,} units recorded at planning start" if p["stock_now"] is not None else "stock unknown"
+                usage = f"{p['daily_use']:g} units/day forecast" if p["daily_use"] is not None else "forecast incomplete"
+                order = (
+                    f"hypothetical next order {p['next_order_date']}"
+                    if p["next_order_date"] else
+                    ("hypothetical next order unavailable" if row["missing"] else "no hypothetical order within the horizon")
+                )
+                lines.append(
+                    f"{row['product']['name']} · {row['warehouse']['name']}: {stock}, "
+                    f"{usage}. {order}"
+                    + (f", about {p['suggested_order_qty']:,} units" if p["suggested_order_qty"] else "")
+                    + f". Status: {row['status']} — {row['status_reason']}"
+                )
+            first_missing = next((row["missing"][0] for row in rows if row["missing"]), None)
+            if first_missing:
+                lines.append(f"Missing data: {first_missing['question']}")
+            return {
+                "type": "answer",
+                "text": "\n".join(lines),
+                "insight_products": rows,
+                "next_question": first_missing,
+            }
+
+    overview = insights_overview()
+    summary = overview["summary"]
+    lines = [
+        (
+            f"I track {summary['products']} product/warehouse rows. "
+            f"{summary['stockout_risk']} are at stockout or low-cover risk, "
+            f"{summary['excess']} hold excess stock, and {summary['incomplete']} need data."
+        )
+    ]
+    for suggestion in overview["suggestions"][:3]:
+        lines.append(f"• {suggestion['title']} — {suggestion['reason']}")
+    if summary["incomplete"]:
+        incomplete = [row for row in overview["products"] if row["status"] == "incomplete"]
+        if incomplete:
+            lines.append(f"To unlock {incomplete[0]['product']['name']}: {incomplete[0]['missing'][0]['question']}")
+    return {"type": "answer", "text": "\n".join(lines), "insight_summary": summary}
+
+
 def handle_message(state: State, text: str, files: list) -> dict:
     state.pending_proposal = None
     state.pending_scenario = None
     return _message_result(state, text, files)
+
+
+def handle_insight_chat(state: State, text: str) -> dict:
+    response = _insight_chat_response(text) or {
+        "type": "question",
+        "text": "Ask about stock, usage, forecasts, or improving a product's buying plan.",
+    }
+    state.history.append({"role": "user", "text": text})
+    state.history.append({"role": "assistant", "text": response["text"]})
+    return response
 
 
 def handle_scenario(state: State, text: str, files: list) -> dict:
@@ -670,6 +1441,7 @@ def handle_approve(state: State) -> dict:
         f"{state.plan.get('metrics', {}).get('lost_sales_units', 0):,} units."
     )
     state.pending_proposal = None
+    _save_state_file()
     return state.plan
 
 
@@ -700,6 +1472,8 @@ class Handler(BaseHTTPRequestHandler):
             "/rules": "get-rules",
             "/data/overview": "get-data-overview",
             "/data/table": "get-data-table",
+            "/insights": "get-insights",
+            "/insights/product": "get-insight-product",
             "/cases": "get-example-cases",
             "/documents": "get-example-documents",
         }.get(route, "unknown-get")
@@ -722,12 +1496,33 @@ class Handler(BaseHTTPRequestHandler):
                     offset = (query.get("offset") or ["0"])[0]
                     limit = (query.get("limit") or ["100"])[0]
                     self.reply(read_data_table(table, offset, limit), trace_output=True)
+                elif route == "/insights":
+                    self.reply(insights_overview(), trace_output=True)
+                elif route == "/insights/product":
+                    query = parse_qs(urlsplit(self.path).query)
+                    product_value = (query.get("id") or [""])[0]
+                    warehouse_value = (query.get("warehouse") or [""])[0]
+                    if not product_value.isdigit():
+                        self.reply({"error": "a numeric product id is required"}, 400, trace_output=True)
+                        return
+                    if warehouse_value and not warehouse_value.isdigit():
+                        self.reply({"error": "warehouse must be a numeric id"}, 400, trace_output=True)
+                        return
+                    self.reply(
+                        insights_product(
+                            int(product_value),
+                            int(warehouse_value) if warehouse_value.isdigit() else None,
+                        ),
+                        trace_output=True,
+                    )
                 elif route == "/cases":
                     self.reply(example_cases(), trace_output=True)
                 elif route == "/documents":
                     self.reply(example_documents(), trace_output=True)
                 else:
                     self.reply({"error": "unknown path"}, 404, trace_output=True)
+            except KeyError:
+                self.reply({"error": "Unknown product or warehouse"}, 404, trace_output=True)
             except Exception as error:  # pragma: no cover - defensive HTTP handling
                 print(f"GET {route} failed: {type(error).__name__}: {error}", flush=True)
                 if LANGFUSE is not None:
@@ -742,13 +1537,16 @@ class Handler(BaseHTTPRequestHandler):
             "/scenario": "preview-rule-scenario",
             "/scenario/propose": "propose-previewed-rule",
             "/approve": "approve-rule",
+            "/insights/data": "submit-insight-data",
+            "/insights/improve": "improve-stock-band",
+            "/insights/chat": "insight-chat",
         }.get(route, "handle-request")
         length = int(self.headers.get("Content-Length") or 0)
         request_body = self.rfile.read(length) or b"{}"
         request_input = {"method": "POST", "route": route, "body_bytes": length}
         request_metadata = {"route": route, "method": "POST", "active_rule_count": len(STATE.rules)}
         request_tags = ["http", route.strip("/") or "root"]
-        with request_trace(span_name, request_input, state=STATE, metadata=request_metadata, tags=request_tags) as span:
+        with STATE._lock, request_trace(span_name, request_input, state=STATE, metadata=request_metadata, tags=request_tags) as span:
             try:
                 body = json.loads(request_body)
             except json.JSONDecodeError:
@@ -772,6 +1570,11 @@ class Handler(BaseHTTPRequestHandler):
                     if span is not None:
                         span.update(input=message_input)
                     response = handle_message(STATE, text, files)
+                elif route == "/insights/chat":
+                    if body.get("files"):
+                        self.reply({"error": "Attachments are supported in rule and preview modes."}, 400, trace_output=True)
+                        return
+                    response = handle_insight_chat(STATE, body.get("text", ""))
                 elif route == "/scenario":
                     text = body.get("text", "")
                     files = body.get("files", [])
@@ -784,6 +1587,12 @@ class Handler(BaseHTTPRequestHandler):
                 elif route == "/scenario/propose":
                     response = handle_scenario_proposal(STATE, str(body.get("scenario_id", "")))
                 elif route == "/approve":
+                    if "proposal_id" in body and (
+                        not body["proposal_id"]
+                        or body["proposal_id"] != (STATE.pending_proposal or {}).get("proposal_id")
+                    ):
+                        self.reply({"error": "This proposal is no longer pending. Request a new improvement."}, 409, trace_output=True)
+                        return
                     if span is not None:
                         span.update(input={
                             **request_input,
@@ -791,6 +1600,29 @@ class Handler(BaseHTTPRequestHandler):
                             "active_rule_count": len(STATE.rules),
                         })
                     response = handle_approve(STATE)
+                elif route == "/insights/data":
+                    try:
+                        response = submit_insight_data(body)
+                    except (KeyError, TypeError, ValueError) as error:
+                        self.reply({"error": str(error)}, 400, trace_output=True)
+                        return
+                elif route == "/insights/improve":
+                    try:
+                        product_id = int(body.get("product_id"))
+                        warehouse_id = int(body.get("warehouse_id"))
+                    except (TypeError, ValueError):
+                        self.reply({"error": "product_id and warehouse_id are required"}, 400, trace_output=True)
+                        return
+                    if span is not None:
+                        span.update(input={
+                            **request_input,
+                            "product_id": product_id,
+                            "warehouse_id": warehouse_id,
+                        })
+                    response = propose_improvement(
+                        product_id, warehouse_id,
+                        request_text=str(body.get("text") or "").strip() or None,
+                    )
                 else:
                     self.reply({"error": "unknown path"}, 404, trace_output=True)
                     return
@@ -958,9 +1790,9 @@ def main() -> None:
         shutil.copyfile(DB_PATH, ORIGINAL_DB_PATH)
     verify_langfuse()
     print("Calculating the basic plan ...", flush=True)
-    STATE.reset()
-    print(f"Ready on port {PORT}.", flush=True)
+    STATE.boot()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    print(f"Ready on port {PORT}.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
