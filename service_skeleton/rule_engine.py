@@ -125,7 +125,11 @@ def _first_arrival(data: planner.Data, product_id: int) -> int:
 def _constraint_weeks(raw: dict, data: planner.Data, product_id: int | None = None) -> list[int]:
     constraint = Constraint.model_validate(raw)
     weeks = matching_weeks(constraint.scope, data)
-    if not constraint.scope.weeks and product_id is not None and constraint.kind == "end_stock_min":
+    # A safety-stock floor can only be replenished from the first week in
+    # which a new order can arrive. Apply this calendar boundary even when
+    # the interpreter expands an unqualified "each week" request into an
+    # explicit full-horizon week list.
+    if product_id is not None and constraint.kind == "end_stock_min":
         weeks = [week for week in weeks if week >= _first_arrival(data, product_id)]
     return weeks
 
