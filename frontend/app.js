@@ -160,7 +160,7 @@ function stockCandidateComparison(row, candidate) {
   ];
   const value = (data, key, suffix) => data[key] == null ? "—"
     : `${number.format(Math.round(data[key] * (key === "clearance_rate" ? 100 : 1)))}${suffix}`;
-  return `<div class="comparison-head"><h3>Approved plan vs. candidate</h3><p>Forecast-based product impact of the solver-checked candidate; the candidate is not active yet.</p>${capacityChange(before.avg_stock, after.avg_stock)}</div>
+  return `<div class="comparison-head"><h3>Approved plan vs. candidate</h3><p>Forecast-based impact of the verified candidate. It is not active yet.</p>${capacityChange(before.avg_stock, after.avg_stock)}</div>
     <div class="table-wrap"><table class="data-table comparison-table"><thead><tr><th>Measure</th><th>Approved plan</th><th>Candidate plan · pending</th></tr></thead><tbody>${fields.map(([label, key, suffix]) => `<tr><th scope="row">${label}</th><td>${value(before, key, suffix)}</td><td>${value(after, key, suffix)}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
@@ -237,7 +237,7 @@ function stockDetail(row) {
       ${estimate ? `<div class="stock-recommendation">
         <b>Nightly review · about ${formatValue(estimate.storage_units)} units of storage could be freed</b>
         <p>${estimate.arrival_caps ? "Agnes found surplus it could trim from planned arrivals." : "A demand-based stock band uses less stock in the simulation."} Forecast lost units: ${formatValue(estimate.current_lost_units)} now → ${formatValue(estimate.estimated_lost_units)} estimated. ${estimate.previous_cycle_delta == null ? "" : `Against the simulated previous cycle: ${formatValue(Math.abs(estimate.previous_cycle_delta))} ${estimate.previous_cycle_delta >= 0 ? "fewer" : "more"} units held on average.`}</p>
-        <p>Apply asks Agnes to check the candidate against all active rules and show the verified comparison for approval.</p>
+        <p>Apply asks Agnes to ${estimate.arrival_caps ? "recheck the adjusted orders" : "solve and check the stock-band proposal"} against all active rules before showing the comparison for approval.</p>
       </div>` : ""}
       <div class="requirements"><b>Inputs used</b><div>${requirements || "No input details available."}</div></div>
       ${row.warnings?.length ? `<details class="stock-warnings"><summary>Optional data limitations (${row.warnings.length})</summary><ul>${row.warnings.map((item) => `<li>${escapeHTML(item.question)}</li>`).join("")}</ul></details>` : ""}
@@ -247,7 +247,7 @@ function stockDetail(row) {
       ${stockComparison(row)}
       <p class="stock-method">Clearance is forecast sales divided by available units; stagnant stock is an excess-above-target proxy, not measured shelf age. Predictions use the planning snapshot and supplied forecast.</p>
       ${row.recommendation && !missing ? `<div class="stock-recommendation"><b>Suggested direction</b><p>${escapeHTML(row.recommendation)}</p></div>` : ""}
-      ${p.forecast_reserve_units != null ? `<details class="chart-data"><summary>How Agnes calculated the rule</summary>
+      ${p.forecast_reserve_units != null && !estimate?.arrival_caps ? `<details class="chart-data"><summary>How Agnes calculated the stock band</summary>
         <p>Forecast use = ${formatValue(p.total_demand)} units ÷ ${formatValue(row.methodology?.horizon_weeks * 7)} days.
         The safety buffer starts with ${formatValue(p.forecast_reserve_units)} units for demand uncertainty plus ${formatValue(p.delay_reserve_units)} units for a two-day delivery delay, capped at 20% of shelf-life demand.
         The reorder point adds forecast use during the reference supplier’s lead time. The stock band applies to ${escapeHTML(row.product.name)} in ${escapeHTML(row.warehouse.name)} across suppliers.</p>
@@ -278,6 +278,7 @@ function renderStock() {
     <section class="panel stock-review" aria-label="Nightly stock review">
       <div><b>Nightly stock review</b><p>${review ? `${Object.keys(opportunities).length} possible improvements · Last checked ${escapeHTML(new Date(review.reviewed_at).toLocaleString())}` : "No review for the current plan yet."} Runs at 02:00 server time.</p></div>
       <button class="subtle-button" data-action="stock-review" ${state.stockReviewBusy || state.stockBusy || state.busy ? "disabled" : ""}>${state.stockReviewBusy ? "Checking…" : "Run review now"}</button>
+      ${review && !Object.keys(opportunities).length ? `<p>No verified arrival reductions or promising stock-band estimates under the current rules.</p>` : ""}
     </section>
     ${insights.has_pending_data ? `<div class="stock-data-gap"><b>Some submitted details are awaiting verification.</b><p>Complete the remaining missing inputs before those details can be applied to the plan.</p></div>` : ""}
     ${insights.plan_status === "unavailable" ? `<div class="stock-data-gap"><b>No verified plan is available.</b><p>Complete the missing source data before a candidate plan can be checked.</p></div>` : ""}

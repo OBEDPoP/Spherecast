@@ -39,7 +39,7 @@ import planner  # noqa: E402
 sys.path.insert(0, str(KIT / "tests"))
 import checker  # noqa: E402
 from interpretation import Constraint, Evidence, RuleInterpretation, Scope, interpret_request  # noqa: E402
-from rule_engine import RuleValidationError, apply_rule_data, checker_rules, review_constraints, solve_rules, validate_rule  # noqa: E402
+from rule_engine import RuleValidationError, apply_rule_data, checker_rules, evaluate_plan, review_constraints, solve_rules, validate_rule  # noqa: E402
 import insights  # noqa: E402
 
 DB_PATH = Path(os.environ.get("DB_PATH", KIT / "data" / "db.sqlite"))
@@ -489,17 +489,45 @@ def _storage_saving(before: dict, after: dict) -> int:
     return max(0, math.floor(before["avg_stock"] - after["avg_stock"]))
 
 
+def _checked_trim_plan(analysis: dict, data: planner.Data, rules: list[dict]) -> dict | None:
+    quantities = analysis["trim_estimate"]["quantities"]
+    orders = []
+    for index, order in enumerate(STATE.plan["orders"]):
+        quantity = quantities.get(index, order["Quantity"])
+        if quantity:
+            orders.append({**order, "Quantity": quantity})
+    checked = evaluate_plan(str(DB_PATH), data, orders, rules)
+    if not checked["valid"] or not checked["all_rules_obeyed"]:
+        return None
+    return {
+        "orders": orders, "status": "CHECKED",
+        "metrics": {
+            "cost": checked["cost"], "lost_sales_units": checked["lost_sales_units"],
+            "basic_constraints_valid": True, "active_rules_obeyed": True,
+        },
+    }
+
+
 def run_stock_review() -> dict:
     with STATE._lock:
         opportunities = {}
         existing = [rule.get("constraints") for rule in STATE.rules if rule.get("source", {}).get("origin") == "buying_plan"]
+        effective = None
+        # Trim entries store order indices, so their source must be the full approved order list.
+        draft_orders_excluded = bool(STATE.insights_drafts)
         for row in _analysis_rows():
             if row["missing"] or not row["methodology"].get("current_plan_available"):
                 continue
             simulation = row.get("simulation") or {}
             current, suggested = simulation.get("current") or {}, simulation.get("improved") or {}
             trim = row.get("trim_estimate") or {}
-            caps = trim.get("arrival_caps") if _storage_saving(current, trim) else None
+            caps = trim.get("arrival_caps") if not draft_orders_excluded and _storage_saving(current, trim) else None
+            if caps:
+                rule = insights.build_arrival_cap_rule(row, caps)
+                if effective is None:
+                    effective, _, _ = _insights_inputs(include_drafts=False)
+                if _checked_trim_plan(row, effective, STATE.rules + [{**rule, "id": _next_rule_id(STATE)}]) is None:
+                    caps = None
             if caps:
                 suggested = trim
             saving = _storage_saving(current, suggested)
@@ -864,10 +892,15 @@ def _propose_improvement_locked(
     except RuleValidationError as error:
         return {"type": "data_gap", "text": str(error), "analysis": analysis}
 
-    candidate, _, _, candidate_status = solve_rules(
-        str(DB_PATH), rules_after,
-        hint_orders=(STATE.plan or {}).get("orders", []) if STATE.rules else None,
-    )
+    if caps:
+        trim = analysis.get("trim_estimate") or {}
+        candidate = _checked_trim_plan(analysis, data, rules_after) if trim.get("arrival_caps") == caps else None
+        candidate_status = "CHECKED" if candidate else "VERIFICATION_FAILED"
+    else:
+        candidate, _, _, candidate_status = solve_rules(
+            str(DB_PATH), rules_after,
+            hint_orders=(STATE.plan or {}).get("orders", []) if STATE.rules else None,
+        )
     if candidate is None:
         if candidate_status != "INFEASIBLE":
             return {**solver_failure_response(candidate_status), "analysis": analysis}
@@ -882,7 +915,7 @@ def _propose_improvement_locked(
     after_plan = {
         "orders": candidate["orders"],
         "metrics": candidate["metrics"],
-        "explanation": "Candidate plan after applying the proposed stock band.",
+        "explanation": "Candidate plan after applying the proposed inventory rule.",
     }
     proposed_rule["review"]["validation"] = {
         "planner_feasible": True,
@@ -902,7 +935,7 @@ def _propose_improvement_locked(
     ):
         return {
             "type": "decline",
-            "text": "The solver could not confirm lower storage use without increasing forecast shortages. The approved plan is unchanged.",
+            "text": "The candidate did not confirm lower storage use without increasing forecast shortages. The approved plan is unchanged.",
             "analysis": analysis,
         }
     spot_size = STATE.shelf_spot_sizes.get((product_id, warehouse_id))

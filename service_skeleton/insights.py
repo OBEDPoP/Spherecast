@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import planner
+from rule_engine import checker_rules
 
 SAFETY_Z = 1.65
 DELIVERY_BUFFER_DAYS = 2
@@ -220,15 +221,20 @@ def buffered_restock(start: date, demand: list[int], stock: int, inbound: dict[i
     return {"buffer_days": buffer_days, "shortage_date": None, "order_by": None, "too_late": False}
 
 
-def trim_arrival_estimate(orders: list[tuple[int, int, int]], projection: dict, demand: list[int]) -> dict | None:
+def trim_arrival_estimate(
+    orders: list[tuple[int, int, int, int]], projection: dict, demand: list[int], floors: dict[int, int] | None = None,
+) -> dict | None:
     """Trim arrivals from the end of the horizon without changing any week's forecast sales."""
+    floors = floors or {}
     ending = projection["end"].copy()
     reduced_weeks = set()
-    for week, quantity, minimum in sorted(orders, reverse=True):
-        available = min(ending[week - 1:])
+    quantities = {}
+    for week, quantity, minimum, order_index in sorted(orders, reverse=True):
+        available = max(0, min(ending[index] - floors.get(index + 1, 0) for index in range(week - 1, len(ending))))
         reduction = quantity if available >= quantity else min(available, max(0, quantity - minimum))
         if reduction:
             reduced_weeks.add(week)
+            quantities[order_index] = quantity - reduction
             for index in range(week - 1, len(ending)):
                 ending[index] -= reduction
     if not reduced_weeks:
@@ -236,6 +242,7 @@ def trim_arrival_estimate(orders: list[tuple[int, int, int]], projection: dict, 
     return {
         "avg_stock": sum(ending) / len(ending),
         "lost_units": projection["lost_units"],
+        "quantities": quantities,
         "arrival_caps": {
             week: ending[week - 1] + demand[week - 1] - projection["lost"][week - 1]
             for week in sorted(reduced_weeks)
@@ -499,7 +506,7 @@ def analyze_product(
     plan_lines = 0
     plan_units = 0
     next_plan_order = None
-    for order in plan_orders or []:
+    for order_index, order in enumerate(plan_orders or []):
         if order.get("ProductId") != product_id or order.get("WarehouseId") != warehouse_id:
             continue
         supplier_id = order.get("SupplierId")
@@ -513,7 +520,7 @@ def analyze_product(
             next_plan_order = {"order_week": order_week, "arrival_week": arrival, "units": int(order.get("Quantity", 0))}
         if arrival is not None and 1 <= arrival <= len(data.weeks):
             plan_arrivals[arrival] = plan_arrivals.get(arrival, 0) + int(order.get("Quantity", 0))
-            planned_lines.append((arrival, order["Quantity"], lane["min_order_quantity"]))
+            planned_lines.append((arrival, order["Quantity"], lane["min_order_quantity"], order_index))
     scheduled_weeks = sorted(set(open_arrivals) | set(plan_arrivals))
     product_offers = _offers_for(product_id, offers)
     primary = _primary_offer(product_offers)
@@ -862,7 +869,15 @@ def analyze_product(
             "after": round(improved["relevant_cost"], 0),
         },
     }
-    base["trim_estimate"] = trim_arrival_estimate(planned_lines, projection, demand)
+    floors = {}
+    if planned_lines and rules:
+        for rule in checker_rules(data, rules):
+            for check in rule["checks"]:
+                if check["type"] == "end_stock_min":
+                    for pid, wid, week, minimum in check["items"]:
+                        if (pid, wid) == (product_id, warehouse_id):
+                            floors[week] = max(floors.get(week, 0), minimum)
+    base["trim_estimate"] = trim_arrival_estimate(planned_lines, projection, demand, floors)
     base["recommendation"] = (
         f"Keep about {safety_days:.0f} days of safety stock (reorder at {int(reorder_point):,} units) "
         f"and cap stock at {max_stock_days:.0f} days when a delivery arrives. "
@@ -1096,7 +1111,7 @@ def build_arrival_cap_rule(analysis: dict, caps: dict[int, int]) -> dict:
         for week, quantity in caps.items()
     ]
     rule["source"]["assumptions"] = rule["review"]["assumptions"] = [
-        "The review trims projected surplus from new arrivals while preserving weekly forecast sales and supplier minimum order quantities.",
+        "The review trims projected surplus while preserving weekly forecast sales, active stock floors, and supplier minimum order quantities.",
         "The cap is on shared warehouse stock immediately after deliveries, in just the weeks shown. Other active rules still apply.",
     ]
     rule["review"]["matched_data"] = [

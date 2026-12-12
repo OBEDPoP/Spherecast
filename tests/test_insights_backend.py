@@ -39,11 +39,15 @@ class InsightsTests(unittest.TestCase):
 
     def test_arrival_trim_preserves_minimum_order_and_weekly_sales(self):
         projection = {"end": [0, 110, 10], "lost": [20, 0, 0], "lost_units": 20}
-        result = insights.trim_arrival_estimate([(2, 200, 195)], projection, [20, 90, 100])
+        result = insights.trim_arrival_estimate([(2, 200, 195, 0)], projection, [20, 90, 100])
         self.assertEqual(result["arrival_caps"], {2: 195})
+        self.assertEqual(result["quantities"], {0: 195})
         self.assertEqual(result["lost_units"], 20)
         self.assertEqual(result["avg_stock"], (105 + 5) / 3)
         self.assertEqual(projection["end"], [0, 110, 10])
+        with_floor = insights.trim_arrival_estimate([(2, 200, 195, 0)], projection, [20, 90, 100], {3: 8})
+        self.assertEqual(with_floor["quantities"], {0: 198})
+        self.assertIsNone(insights.trim_arrival_estimate([(2, 200, 195, 0)], projection, [20, 90, 100], {3: 10}))
 
     def test_nightly_review_and_apply_recheck_real_plans(self):
         with tempfile.TemporaryDirectory() as directory:
