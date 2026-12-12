@@ -254,7 +254,10 @@ def build_model(data: Data) -> Model:
         return Model(model, quantity, line_ordered, order_placed, start_stock, end_stock, lost_sales, cost_terms)
 
 
-def solve(model: Model, deterministic_time: float = 60.0, hint_orders: list[dict] | None = None) -> dict | None:
+def solve(
+    model: Model, deterministic_time: float = 60.0, hint_orders: list[dict] | None = None,
+    wall_time: float | None = None,
+) -> dict | None:
     """Solve the model. The same model always gives the same plan.
 
     The settings below make the result reproducible: a fixed number of workers,
@@ -271,6 +274,8 @@ def solve(model: Model, deterministic_time: float = 60.0, hint_orders: list[dict
         solver.parameters.random_seed = 1
         solver.parameters.interleave_search = True
         solver.parameters.max_deterministic_time = deterministic_time
+        if wall_time is not None:
+            solver.parameters.max_time_in_seconds = wall_time
         if hint_orders is not None:
             hinted = {
                 (order["SupplierId"], order["ProductId"], order["WarehouseId"], order["OrderWeek"]): int(order["Quantity"])

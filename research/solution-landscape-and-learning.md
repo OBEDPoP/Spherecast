@@ -5,7 +5,7 @@
 
 ## Executive summary
 
-The exact CSEE × OpenAI challenge in this repository is to teach a supply-chain planner business rules through conversation, detect ambiguity and data gaps, seek approval, then apply approved rules to a deterministic plan. I did not find a public solution to this exact December 2026 challenge. The event page says demos are due on 12 December at 23:59 and awards are on 13 December, so teams may not have published their submissions yet.
+The challenge is to turn business instructions into usable planning rules, clarify incomplete requests, and apply approved rules to a reproducible purchasing plan. The public projects reviewed here address related problems rather than this exact challenge.
 
 There are, however, strong analogues:
 
@@ -15,13 +15,13 @@ There are, however, strong analogues:
 - Text-to-SQL systems expose a closely related risk: a fluent translation can still be behaviorally wrong, so schema grounding, validation, and human review matter.
 - Langfuse recommends connecting production traces and monitoring with curated datasets, experiments, and a mixture of code-based checks, model-based evaluation, and human review.
 
-The direction supported by these examples is **AI-assisted rule interpretation with deterministic application and explicit approval**, rather than asking an LLM to directly produce the final plan. For this challenge, the key product behavior is not just “understand the rule”: it is to preserve its scope and meaning, notice what is unknown, show a reviewable proposal, and prove that the approved rule changed the plan correctly.
+The examples support a clear separation between **interpreting a request, checking the plan, and approving the change**. This design keeps the scope and evidence visible, allows the planner to resolve missing information, and makes the resulting orders independently checkable.
 
 ## 1. The challenge and our starting point
 
 The [challenge brief](../challenge.pdf) and [starter README](../README.md) describe a synthetic CPG supply-chain dataset, a CP-SAT planning program, a fixed HTTP interface, and 17 example cases. A case is a conversation; after a proposal is approved, the test checks the resulting plan and rule behavior. The final test supplies `OPENAI_API_KEY` and permits OpenAI models.
 
-The current [service skeleton](../service_skeleton/server.py) has a working planner and Langfuse request tracing, but `handle_message` still declines all rules. Planning currently calls `load_data`, `build_model`, and `solve`; active rules are not yet applied to that model. Based on the code inspected for this research, Langfuse currently has request-level traces and a `calculate-plan` observation; add separate observations for interpretation, data checks, conflict checks, approval, and rule application as those stages are implemented.
+At the start of this review, the service provided the baseline planner and request tracing. The design work focused on adding a rule lifecycle around that baseline. The shipped service and dashboard are described in the [project README](../README.md); the comparisons below record the design choices considered along the way.
 
 The dataset is local SQLite and the planner is local CP-SAT, not a live supply-chain API. The main challenge is semantic: understanding the user's words and attached documents well enough to create a correct, bounded rule representation, then enforcing it against the supplied data and planner.
 

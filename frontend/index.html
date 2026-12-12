@@ -8,47 +8,56 @@
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+  <div class="opening" aria-hidden="true">
+    <div class="opening-title">
+      <div class="opening-mark">
+        <svg class="opening-orbit" viewBox="0 0 160 100" fill="none"><ellipse cx="80" cy="50" rx="73" ry="29" transform="rotate(-19 80 50)"/><path d="M16 56c21 26 83 27 128-9"/></svg>
+        <span class="agnes-orb opening-orb"></span>
+      </div>
+      <span class="opening-name">Agnes</span>
+      <div class="opening-credit"><span>by</span><img src="/spherecast-logo.svg" alt="" width="1588" height="262"></div>
+    </div>
+  </div>
   <div class="app-shell">
     <aside class="sidebar" aria-label="Primary navigation">
-      <a class="brand" href="#cockpit" aria-label="Spherecast home">
-        <span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M4.5 12h15M12 4.5c2.4 2.2 3.6 4.7 3.6 7.5s-1.2 5.3-3.6 7.5M12 4.5C9.6 6.7 8.4 9.2 8.4 12s1.2 5.3 3.6 7.5"/></svg></span>
-        <span>Spherecast</span><span class="brand-env">LAB</span>
+      <a class="brand" href="#stock" data-view="stock" aria-label="Spherecast home">
+        <img src="/spherecast-logo.svg" width="1588" height="262" alt="Spherecast">
       </a>
-      <div class="workspace-switch"><span class="workspace-avatar">S</span><span><b>Spherecast demo</b><small>Local challenge kit</small></span><span class="chevron">⌄</span></div>
       <nav class="nav-list">
-        <button class="nav-item" data-view="stock"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 19h16M5 15l4-5 4 3 6-8M5 5v14"/></svg></span>Stock &amp; usage</button>
+        <button class="nav-item" data-view="stock"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 19h16M5 15l4-5 4 3 6-8M5 5v14"/></svg></span>Stock &amp; replenishment</button>
         <button class="nav-item active" data-view="cockpit"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></span>Cockpit</button>
         <button class="nav-item" data-view="data"><span class="nav-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="7.5" ry="2.7"/><path d="M4.5 5v6c0 1.5 3.4 2.7 7.5 2.7s7.5-1.2 7.5-2.7V5M4.5 11v6c0 1.5 3.4 2.7 7.5 2.7s7.5-1.2 7.5-2.7v-6"/></svg></span>Data</button>
         <button class="nav-item" data-view="rules"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M7 4h10M7 8h10M7 12h6M5 3h14v18H5z"/><path d="m14 16 2 2 4-5"/></svg></span>Rules &amp; policies<span class="nav-count" id="rule-count-nav">0</span></button>
         <button class="nav-item" data-view="documents"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M6 3.5h8l4 4V20H6z"/><path d="M14 3.5v5h5M9 13h6M9 16.5h6"/></svg></span>Documents</button>
-        <button class="nav-item" data-view="cases"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M5 5.5h14v15H5zM8 3.5h8M8 9h8M8 12.5h5M8 16h7"/></svg></span>Evaluation cases</button>
       </nav>
       <div class="nav-section-label">EXTENSIONS</div>
-      <button class="nav-item" data-view="signals"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 17.5 9 12l3.5 3.5L20 7M15 7h5v5"/></svg></span>Signal discovery<span class="nav-badge">BONUS</span></button>
+      <button class="nav-item" data-view="connectors"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M8 5v5m8-5v5M6 10h12v2a6 6 0 0 1-12 0zm6 8v3"/></svg></span>Connectors</button>
+      <button class="nav-item" data-view="signals"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 17.5 9 12l3.5 3.5L20 7M15 7h5v5"/></svg></span>Signal discovery</button>
+      <button class="nav-item" data-view="inventory"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM3 4h18v3H3zm6 7h6"/></svg></span>Inventory manager</button>
       <div class="sidebar-bottom">
         <div class="sidebar-status"><span class="status-dot" id="api-dot"></span><span id="api-status">Connecting to local service</span></div>
-        <div class="sidebar-foot">Synthetic challenge data<br>Nothing here connects to a live supply chain.</div>
+        <div class="sidebar-foot">Planning workspace</div>
       </div>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
         <div class="breadcrumbs"><span>Workspace</span><span class="crumb-sep">/</span><strong id="top-title">Cockpit</strong></div>
-        <div class="topbar-actions"><button class="chat-toggle subtle-button" id="chat-toggle" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H9l-5 4zM8 9h8M8 13h5"/></svg>Agnes</button><span class="mode-pill"><span class="mode-dot"></span><span id="plan-mode-label">Current approved plan</span></span><span class="top-divider"></span><span class="agnes-chip"><span class="agnes-orb"></span>Agnes</span></div>
+        <button class="agnes-chip" id="chat-toggle" aria-label="Toggle Agnes assistant" aria-expanded="false" aria-controls="agnes-panel"><span class="agnes-orb" aria-hidden="true"></span><span>Agnes</span></button>
       </header>
       <div id="view" class="view-content" aria-live="polite"></div>
     </main>
 
-    <aside class="assistant-panel" aria-label="Agnes assistant">
+    <aside id="agnes-panel" class="assistant-panel" aria-label="Agnes assistant">
       <div class="assistant-head"><div class="assistant-title"><span class="agnes-orb large"></span><div><b>Agnes</b><small>Supply chain manager</small></div></div><div class="assistant-tools"><button id="clear-chat" class="icon-button" title="Reset session and rules" aria-label="Reset session and rules"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 11v6M14 11v6M7 7l1 13h8l1-13M9 7V4h6v3"/></svg></button><button id="close-agnes" class="icon-button" type="button" aria-label="Close Agnes"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div></div>
-      <div class="assistant-notice"><span class="notice-symbol">i</span><p><b>AI drafts; planner approves.</b> Agnes checks a typed rule against the supplied data and planner. Email senders and challenge callers are shown as unverified. Rules change only after approval.</p></div>
       <div id="chat-messages" class="chat-messages" role="log" aria-label="Conversation with Agnes">
         <div class="message assistant-message"><div class="message-avatar"><span class="agnes-orb"></span></div><div class="message-body"><div class="message-name">Agnes <span>NOW</span></div><p>What are you planning? Ask me how much stock you have, when to buy next, or what a better ordering policy would change. You can also start from any product in the table.</p></div></div>
       </div>
       <div class="prompt-suggestions"><span>TRY AN EXAMPLE</span><button class="suggestion" data-prompt="What is the current stock of Olive Oil 500 ml?">What stock do we have?</button><button class="suggestion" data-prompt="When should I buy Olive Oil 500 ml in Hamburg?">When should we buy next?</button></div>
       <form id="chat-form" class="composer">
         <textarea id="chat-input" rows="2" placeholder="Ask Agnes about a product…" aria-label="Message Agnes"></textarea>
-        <div class="composer-bottom"><div class="composer-actions"><label class="attach-button" title="Attach a policy or data file"><input id="file-input" type="file" accept=".txt,.eml,.csv,.pdf" multiple><svg viewBox="0 0 24 24"><path d="m8.5 12.5 6.8-6.8a3.2 3.2 0 0 1 4.5 4.5l-8.5 8.5a5 5 0 0 1-7.1-7.1l8.4-8.4"/></svg><span id="file-label">Attach file</span></label><select id="mode-select" class="mode-select" aria-label="Agnes response mode"><option value="auto">Ask Agnes</option><option value="propose">Propose rule</option><option value="preview">What-if preview</option><option value="insights">Stock questions</option></select><span class="composer-hint">Enter to send</span></div><button class="send-button" type="submit" aria-label="Send message"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7"/></svg></button></div>
+        <ul id="pending-files" class="pending-files" aria-label="Files to send" hidden></ul>
+        <div class="composer-bottom"><div class="composer-actions"><label class="attach-button" title="Attach notes or files"><input id="file-input" type="file" accept=".txt,.eml,.csv,.pdf" multiple><svg viewBox="0 0 24 24"><path d="m8.5 12.5 6.8-6.8a3.2 3.2 0 0 1 4.5 4.5l-8.5 8.5a5 5 0 0 1-7.1-7.1l8.4-8.4"/></svg><span id="file-label">Add files</span></label><select id="mode-select" class="mode-select" aria-label="Agnes response mode"><option value="auto">Ask Agnes</option><option value="propose">Propose rule</option><option value="preview">What-if preview</option><option value="insights">Stock questions</option></select></div><button class="send-button" type="submit" aria-label="Send message"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7"/></svg></button></div>
       </form>
       <div class="assistant-footer"><span>Challenge planner · identity unverified</span><span>Local data only</span></div>
     </aside>

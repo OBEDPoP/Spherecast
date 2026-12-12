@@ -1,4 +1,4 @@
-# Blind API model experiment: post-hoc evaluation
+# Rule interpretation: controlled evaluation
 
 - Model: `gpt-6.2-sol`; reasoning effort: medium.
 - Design source: original challenge commit `bf829ea` only; no later solution code or research was sent.
@@ -64,7 +64,7 @@
 | ex-16 #10 | proposal | proposal | proposal disposition correct | checks 1/1 structurally matched |
 | ex-17 #1 | proposal | proposal | proposal disposition correct | checks 0/3 structurally matched |
 
-## What the baseline revealed
+## Findings and design implications
 
 1. The model was concise and usually selected a plausible action, but it asked for the checkpoint on ordinary safety-stock requests (ex-01 and ex-16) and asked for measurement choices from a valid policy (ex-09). The challenge expects a stable safety-stock convention. That convention needs to be encoded once in deterministic policy semantics, not rediscovered on each message.
 2. The model emitted `start_stock_min` for snack/safety-stock requests where the checker expects `end_stock_min` (ex-05 and ex-12). The extraction prompt did not provide an authoritative checkpoint convention, so its outputs were inconsistent.

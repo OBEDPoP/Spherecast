@@ -26,6 +26,193 @@ def offer():
 
 
 class InsightsTests(unittest.TestCase):
+    def test_cancel_planned_order_offers_checked_proposal_before_applying(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cancel.sqlite"
+            write_tiny_database(str(path))
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    ALTER TABLE Purchase_Order ADD COLUMN OrderDate TEXT;
+                    ALTER TABLE Retailer ADD COLUMN Name TEXT;
+                    UPDATE Retailer SET Name='Retailer';
+                    UPDATE Product SET Name='Banana Chips 120 g';
+                    UPDATE Stock SET Quantity=200;
+                """)
+            state = server.State()
+            state.plan = {"orders": [{
+                "SupplierId": 2, "ProductId": 1, "WarehouseId": 1, "OrderWeek": 2, "Quantity": 100,
+            }], "metrics": {"cost": 400, "lost_sales_units": 0}}
+            with patch.object(server, "STATE", state), patch.object(server, "DB_PATH", path), patch.object(server, "_save_state_file"):
+                proposed = server.handle_insight_chat(state, "Cancel the order for banana in week 2")
+                self.assertEqual(proposed["type"], "proposal", proposed["text"])
+                self.assertTrue(proposed["proposal_id"])
+                self.assertEqual(state.plan["orders"][0]["OrderWeek"], 2)
+                self.assertEqual(state.rules, [])
+                result = server.handle_approve(state)
+            self.assertEqual(result["orders"][0]["OrderWeek"], 1)
+            self.assertEqual(len(state.rules), 1)
+
+    def test_stock_lookup_is_not_blocked_by_an_in_progress_planning_request(self):
+        data = tiny_planner_data()
+        data.products[1]["name"] = "Banana Chips 120 g"
+        data.stock[1, 1] = 52
+        state = server.State()
+        with patch.object(server, "STATE", state), patch.object(server.planner, "load_data", return_value=data):
+            http = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+            worker = threading.Thread(target=http.serve_forever, daemon=True)
+            worker.start()
+            try:
+                with state._lock:
+                    req = Request(f"http://127.0.0.1:{http.server_port}/insights/chat",
+                                  data=json.dumps({"text": "What is the current stock of banana chips?"}).encode(),
+                                  headers={"Content-Type": "application/json"})
+                    with urlopen(req, timeout=3) as response:
+                        self.assertIn("52 units", json.load(response)["text"])
+            finally:
+                http.shutdown()
+                http.server_close()
+                worker.join()
+
+    def test_three_week_banana_cadence_is_previewed_without_forcing_every_cycle(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cadence.sqlite"
+            write_tiny_database(str(path))
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    ALTER TABLE Purchase_Order ADD COLUMN OrderDate TEXT;
+                    ALTER TABLE Retailer ADD COLUMN Name TEXT;
+                    UPDATE Retailer SET Name='Retailer';
+                    UPDATE Settings SET PlanningWeeks=5;
+                    UPDATE Product SET Name='Banana Chips 120 g';
+                    UPDATE Stock SET Quantity=200;
+                    INSERT INTO Forecast VALUES (1, 1, 4, 100), (1, 1, 5, 100);
+                """)
+            state = server.State()
+            state.plan = {"orders": [{
+                "SupplierId": 2, "ProductId": 1, "WarehouseId": 1, "OrderWeek": 2, "Quantity": 300
+            }], "metrics": {"cost": 1200, "lost_sales_units": 0}}
+            with patch.object(server, "STATE", state), patch.object(server, "DB_PATH", path):
+                first = server.handle_insight_chat(state, "can we buy banana every 3 weeks")
+                self.assertIn("Banana Chips 120 g (#1)", first["text"])
+                self.assertIn("3-week", first["text"])
+                self.assertEqual(first["choices"][0]["text"], "Preview")
+                self.assertEqual(server.handle_insight_chat(state, "Preview")["choices"][0]["text"], "Test Warehouse")
+                starts = server.handle_insight_chat(state, "Test Warehouse")
+                self.assertEqual([item["text"] for item in starts["choices"]], ["Week 1", "Week 2", "Week 3"])
+                preview = server.handle_insight_chat(state, "Week 1")
+            self.assertEqual(preview["type"], "scenario", preview["text"])
+            self.assertIn("Orders are allowed in weeks 1, 4", preview["text"])
+            self.assertEqual(preview["rule"]["constraints"][0]["scope"]["weeks"], [2, 3, 5])
+            self.assertTrue(all(order["order_week"] in {1, 4} for order in preview["scheduled_orders"]))
+            self.assertEqual(state.plan["orders"][0]["OrderWeek"], 2)
+            self.assertEqual(preview["impact"]["lost_sales_delta"], 0)
+
+    def test_guided_move_retains_scope_offers_choices_and_previews_exact_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "guided.sqlite"
+            write_tiny_database(str(path))
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    ALTER TABLE Purchase_Order ADD COLUMN OrderDate TEXT;
+                    ALTER TABLE Retailer ADD COLUMN Name TEXT;
+                    UPDATE Retailer SET Name='Retailer';
+                    UPDATE Stock SET Quantity=200;
+                """)
+            state = server.State()
+            state.insight_scope = (1, 1)
+            order = {"SupplierId": 2, "ProductId": 1, "WarehouseId": 1, "OrderWeek": 2, "Quantity": 100}
+            state.plan = {"orders": [order], "metrics": {"cost": 400, "lost_sales_units": 0}}
+            with patch.object(server, "STATE", state), patch.object(server, "DB_PATH", path):
+                mode = server.handle_insight_chat(state, "Could I move the purchase to 1st week?")
+                self.assertEqual(mode["choices"][0]["label"], "Preview the plan")
+                supplier = server.handle_insight_chat(state, "Preview")
+                self.assertIn("Cheap Supplier", [item["label"] for item in supplier["choices"]])
+                quantity = server.handle_insight_chat(state, "Cheap Supplier")
+                self.assertIn("Enter quantity", [item["label"] for item in quantity["choices"]])
+                result = server.handle_insight_chat(state, "Let Agnes select quantity")
+            self.assertEqual(result["type"], "scenario", result["text"])
+            self.assertEqual(result["scheduled_orders"], [{
+                "supplier": "Cheap Supplier", "warehouse": "Test Warehouse",
+                "order_week": 1, "delivery_week": 2, "quantity": 100,
+            }])
+            self.assertEqual(state.plan["orders"], [order])
+
+    def test_partial_name_resolves_uniquely_or_returns_product_id_choices(self):
+        data = tiny_planner_data()
+        data.products[1]["name"] = "Banana Chips 120 g"
+        self.assertEqual([pid for pid, _ in server._match_products("What is the current stock of banana?", data)], [1])
+        data.products[2] = {**data.products[1], "name": "Banana Flour"}
+        with patch.object(server.planner, "load_data", return_value=data):
+            response = server.handle_insight_chat(server.State(), "What is the current stock of banana?")
+        self.assertEqual([item["text"] for item in response["choices"]], ["#1", "#2"])
+
+    def test_combined_skip_and_buy_asks_whether_to_preview_or_propose(self):
+        data = tiny_planner_data()
+        data.weeks = list(range(1, 14))
+        data.products[1]["name"] = "Coconut Milk 400 ml"
+        state = server.State()
+        with patch.object(server.planner, "load_data", return_value=data):
+            result = server.handle_insight_chat(state, "Do not order Coconut Milk in week 4, but place an order in week 6")
+        self.assertEqual(state.replenishment_dialogue["skip"], 4)
+        self.assertEqual(state.replenishment_dialogue["target"], 6)
+        self.assertEqual([choice["label"] for choice in result["choices"]], ["Preview the plan", "Propose a rule", "Something else"])
+
+    def test_skipping_order_week_replans_without_changing_approved_orders(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "tiny.sqlite"
+            write_tiny_database(str(path))
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    ALTER TABLE Purchase_Order ADD COLUMN OrderDate TEXT;
+                    ALTER TABLE Retailer ADD COLUMN Name TEXT;
+                    UPDATE Retailer SET Name='Retailer';
+                    UPDATE Stock SET Quantity=200;
+                """)
+            state = server.State()
+            order = {"SupplierId": 2, "ProductId": 1, "WarehouseId": 1, "OrderWeek": 2, "Quantity": 100}
+            state.plan = {"orders": [order], "metrics": {"cost": 400, "lost_sales_units": 0}}
+            with patch.object(server, "DB_PATH", path), patch.object(server, "STATE", state):
+                result = server.preview_replenishment({"product_id": 1, "warehouse_id": 1, "skip_week": 2, "days": ""})
+            self.assertEqual(result["type"], "scenario", result["text"])
+            self.assertEqual(state.plan["orders"], [order])
+            self.assertEqual(result["rule"]["constraints"][0]["scope"]["weeks"], [2])
+            self.assertEqual([item["OrderWeek"] for item in result["replenishment"]["orders"]], [1])
+            self.assertEqual(result["replenishment"]["candidate"]["lost_units"], 0)
+
+    def test_adjacent_options_prioritize_availability_then_receiving_load(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "tiny.sqlite"
+            write_tiny_database(str(path))
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    ALTER TABLE Purchase_Order ADD COLUMN OrderDate TEXT;
+                    ALTER TABLE Retailer ADD COLUMN Name TEXT;
+                    UPDATE Retailer SET Name='Retailer';
+                    UPDATE Settings SET PlanningWeeks=5;
+                    INSERT INTO Forecast VALUES (1, 1, 4, 100), (1, 1, 5, 100);
+                    INSERT INTO Purchase_Order (OrderNumber, SupplierId, ProductId, WarehouseId, DeliveryDate, Quantity, Status)
+                    VALUES ('open-1', 2, 1, 1, '2027-01-11', 100, 'open');
+                    UPDATE Stock SET Quantity=300;
+                """)
+            state = server.State()
+            state.plan = {"orders": [{"SupplierId": 2, "ProductId": 1, "WarehouseId": 1, "OrderWeek": 2, "Quantity": 100}],
+                          "metrics": {"cost": 400, "lost_sales_units": 0}}
+            payload = {"product_id": 1, "warehouse_id": 1, "skip_week": 2}
+            with patch.object(server, "DB_PATH", path), patch.object(server, "STATE", state):
+                result = server.preview_replenishment(payload)
+                advice = result["schedule_advice"]
+                self.assertEqual(advice["recommended_week"], 3)
+                self.assertEqual([option["peak_receipt_units"] for option in advice["options"]], [200, 100])
+                self.assertEqual([item["OrderWeek"] for item in result["replenishment"]["orders"]], [3])
+                preferred = server.preview_replenishment({**payload, "preferred_week": 1})
+                self.assertEqual(preferred["schedule_advice"]["selected_week"], 1)
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute("UPDATE Stock SET Quantity=100")
+                urgent = server.preview_replenishment(payload)["schedule_advice"]
+                self.assertEqual(urgent["recommended_week"], 1)
+                self.assertIn("unmet demand in week 3", urgent["options"][1]["reason"])
+                self.assertEqual(server.preview_replenishment({**payload, "preferred_week": 3})["type"], "question")
+
     def test_nightly_schedule_uses_the_next_local_two_am(self):
         morning = server.datetime(2027, 1, 4, 1, 59)
         self.assertEqual(server.next_stock_review(morning), server.datetime(2027, 1, 4, 2))

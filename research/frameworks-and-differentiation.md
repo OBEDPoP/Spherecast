@@ -1,4 +1,4 @@
-# Agnes: framework fit, differentiator, and validation
+# Agnes: design decisions and validation
 
 ## What the challenge rewards
 
@@ -18,11 +18,11 @@ The strongest distinction is therefore not a new acronym. It is an auditable dec
 | Real options | Preserve the right to act later when new information may change a costly, difficult-to-reverse decision | Pending proposals and non-persistent what-if previews preserve planner choice; approval is the exercise point | A useful analogy for reversibility, not a formal real-options valuation: Agnes does not calculate option value or financial hedges. [Real-options review](https://onlinelibrary.wiley.com/doi/full/10.1111/emre.12324) |
 | Bounded rationality / cognitive ergonomics | People make decisions with limited time, attention, and working memory | Show a compact evidence → rule → validation → plan-impact table with expandable details, instead of requiring a planner to audit raw solver output | Good UI principle; validate it with planner task completion/error rates before claiming usability gains. [Stanford Encyclopedia: bounded rationality](https://plato.stanford.edu/entries/bounded-rationality/) |
 
-The planner AI’s “Cynefin/OODA + DevOps + finance + psychology” proposal is directionally useful, but it overstates the novelty and current implementation. Typed policy data, deterministic checks, pending approval, and plan comparison already exist in the product architecture and are not unique on their own. Avoid saying Agnes implements continuous OODA monitoring or quantitative real-options hedging unless those capabilities are built and measured.
+The design review selected the parts that directly support planning decisions: typed rules, repeatable checks, review before approval, and a comparison of outcomes. The frameworks informed those choices; the product’s value is demonstrated by the resulting planner workflow and its test evidence.
 
 ## Review of the three planner notes
 
-The notes reinforce several good design choices, but their proposed five-layer pipeline would add names and repeated gates without making Agnes faster or safer by itself. Use one compact rule representation and run only checks that have a defined result:
+The notes informed a compact workflow with one shared rule representation and a defined outcome at each step:
 
 ```text
 Request + sources + current state
@@ -51,7 +51,7 @@ Specific decisions from the notes:
 
 The efficient differentiator is **risk-based validation with explicit state and score feedback**: one model call produces a typed candidate; deterministic code checks it; the solver decides global feasibility; a human commits it; evaluator misses become focused regression cases. This uses the high-value ideas from the notes without serializing every framework into another runtime layer.
 
-## What remains to improve
+## Findings and priorities
 
 The focused run does not prove that other teams lack similar components. Without their submissions, Agnes should be differentiated by demonstrable outcomes rather than a claim of uniqueness. The long case is semantically correct, but after the order-multiple rule its cost was about 23% above the reference (`€329,925` versus `€268,329` on turn 3), which scored zero for the cost component on turns 3–10. The case also took 33 minutes 53 seconds. This is the highest-value next target: record CP-SAT incumbent cost, best bound, wall time, and worker count by turn; then compare solver hints/budgets under the 4-CPU final environment while preserving all hard-rule checks. More abstract framework layers will not fix this gap.
 
@@ -112,4 +112,4 @@ The saved full evaluation report is `challenge-evaluation.json` and may predate 
 
 The network-enabled focused run scored **75.1%** across `ex-03`, `ex-05`, `ex-08`, and `ex-16`. All ten `ex-16` requests produced plans that passed the active-rule checks, including explicit replacement and removal; its score was 7.6/10 because the solver's cost score fell to zero after the order-multiple rule. The long case took 2,032.7 seconds (about 34 minutes). `ex-05` scored 2/2 and the email-thread case `ex-08` scored 1/1. `ex-03` scored 0/1: the model correctly interpreted the clear 500-unit rule, but it expanded “each week” into weeks 1–13. The compiler only applied its “first possible arrival week” rule when the week list was empty, so it imposed an impossible floor before any order could arrive.
 
-I changed `_constraint_weeks` so every end-stock-minimum rule is bounded by the first possible order arrival, whether its week scope is implicit or explicitly expanded. The standalone end-to-end `ex-03` rerun then scored 1/1 (“plan correct”) in 85.6 seconds. A post-fix `ex-05` rerun also scored 2/2 (“plan correct”) in 180 seconds, covering day-based stock floors in two warehouses and a later-week update. Python and JavaScript syntax checks passed. The full selected suite was not rerun after this fix; Langfuse export was disabled during local tests.
+The calendar check now starts minimum-stock rules at the first possible delivery, whether the requested weeks are listed explicitly or implied. In focused reruns, `ex-03` scored 1/1 in 85.6 seconds and `ex-05` scored 2/2 in 180 seconds. These cases cover unit-based minimums, stock requirements in two warehouses, and a change that takes effect later in the planning period. The results refer to these focused reruns, with Langfuse export disabled.

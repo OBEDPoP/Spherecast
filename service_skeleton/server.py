@@ -19,12 +19,13 @@ import copy
 import math
 import re
 from contextlib import closing, contextmanager, nullcontext
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from dotenv import load_dotenv
+from openai import OpenAI
 
 KIT = Path(__file__).resolve().parents[1]
 FRONTEND_DIR = KIT / "frontend"
@@ -38,8 +39,10 @@ sys.path.insert(0, str(KIT / "planner"))
 import planner  # noqa: E402
 sys.path.insert(0, str(KIT / "tests"))
 import checker  # noqa: E402
+import operations  # noqa: E402
+import inventory_mail  # noqa: E402
 from interpretation import Constraint, Evidence, RuleInterpretation, Scope, interpret_request  # noqa: E402
-from rule_engine import RuleValidationError, apply_rule_data, checker_rules, evaluate_plan, review_constraints, solve_rules, validate_rule  # noqa: E402
+from rule_engine import RuleValidationError, apply_rule_data, checker_rules, compare_replenishment_weeks, evaluate_plan, review_constraints, solve_rules, validate_rule  # noqa: E402
 import insights  # noqa: E402
 
 DB_PATH = Path(os.environ.get("DB_PATH", KIT / "data" / "db.sqlite"))
@@ -138,8 +141,12 @@ class State:
         self.insights_drafts = []
         self.insight_scope = (None, None)
         self.insight_followup = ""
+        self.replenishment_dialogue = None
         self.shelf_spot_sizes = {}
         self.nightly_review = None
+        self.inventory_feed = None
+        self.released_orders = []
+        self.inventory_mail_history = []
         self._lock = threading.RLock()
 
     def reset(self):
@@ -150,15 +157,22 @@ class State:
         self.insights_drafts = []
         self.insight_scope = (None, None)
         self.insight_followup = ""
+        self.replenishment_dialogue = None
         self.shelf_spot_sizes = {}
         self.nightly_review = None
+        self.inventory_feed = None
+        self.released_orders = []
+        # A planning reset must not erase the record of messages already sent.
         self.session_id = f"spherecast-{uuid.uuid4().hex}"
         if self.basic_plan is None:
             self.basic_plan = _initial_plan(self.rules)
         if self.basic_plan is None:
             raise RuntimeError("Could not calculate the basic plan.")
         self.plan = self.basic_plan
-        _delete_state_file()
+        if self.inventory_mail_history:
+            _save_state_file(strict=True)
+        else:
+            _delete_state_file()
 
     def boot(self):
         """Restore persisted rules/audit, or start from a clean dataset."""
@@ -173,6 +187,9 @@ class State:
                 _apply_override_to_db(override)
             self.rules = list(saved.get("rules") or [])
             self.audit = list(saved.get("audit") or [])
+            self.inventory_feed = saved.get("inventory_feed")
+            self.released_orders = list(saved.get("released_orders") or [])
+            self.inventory_mail_history = list(saved.get("inventory_mail_history") or [])
             self.session_id = f"spherecast-{uuid.uuid4().hex}"
             self.plan = _initial_plan(self.rules)
             if self.plan is None:
@@ -199,6 +216,9 @@ def _save_state_file(*, strict: bool = False) -> None:
             "audit": STATE.audit,
             "overrides": STATE.insights_overrides,
             "drafts": STATE.insights_drafts,
+            "inventory_feed": STATE.inventory_feed,
+            "released_orders": STATE.released_orders,
+            "inventory_mail_history": STATE.inventory_mail_history,
         }
         temporary = STATE_FILE.with_suffix(".json.tmp")
         try:
@@ -560,14 +580,121 @@ def next_stock_review(now: datetime) -> datetime:
 
 
 def nightly_stock_review(stop: threading.Event) -> None:
+    trigger = "startup"
     while not stop.is_set():
-        try:
-            run_stock_review()
-        except Exception as error:
-            print(f"Nightly stock review failed: {type(error).__name__}: {error}", flush=True)
+        with request_trace("run-nightly-stock-review", {"trigger": trigger}, tags=["inventory", "batch"]) as span:
+            try:
+                review = run_stock_review()
+                if span is not None:
+                    span.update(output={"status": "complete", "opportunities": len(review["opportunities"])})
+            except Exception as error:
+                if span is not None:
+                    span.update(level="ERROR", status_message=type(error).__name__)
+                print(f"Nightly stock review failed: {type(error).__name__}: {error}", flush=True)
         now = datetime.now()
         if stop.wait(next_stock_review(now).timestamp() - now.timestamp()):
             return
+        trigger = "scheduled"
+
+
+def inventory_status() -> dict:
+    with STATE._lock:
+        data, _ = apply_rule_data(planner.load_data(str(DB_PATH)), STATE.rules)
+        report = operations.inventory_report(STATE.inventory_feed, data, STATE.plan, STATE.rules)
+        report["api_configured"] = bool(os.environ.get("INVENTORY_CONNECTOR_TOKEN"))
+        report["released_orders"] = len(STATE.released_orders)
+        report["mail_configured"] = mail_configured()
+        report["mailbox"] = inventory_mail.mailbox_threads(report, data, STATE.inventory_mail_history, date.today())
+        return report
+
+
+def mail_configured() -> bool:
+    return bool(os.environ.get("INVENTORY_MAIL_TOKEN") and os.environ.get("INVENTORY_SMTP_HOST")
+                and inventory_mail.valid_address(os.environ.get("INVENTORY_SMTP_FROM", ""))
+                and (not os.environ.get("INVENTORY_SMTP_USER") or os.environ.get("INVENTORY_SMTP_PASSWORD")))
+
+
+def record_inventory_mail(payload: dict, *, outbound: bool) -> dict:
+    thread = next((row for row in inventory_status()["mailbox"] if row["id"] == payload.get("thread_id")), None)
+    body = payload.get("body")
+    if not thread or not isinstance(body, str) or not body.strip() or len(body) > 20000:
+        raise ValueError("Choose a thread and enter a message of 1 to 20,000 characters.")
+    entry = {
+        "id": uuid.uuid4().hex, "thread_id": thread["id"],
+        "scope": {key: thread[key] for key in ("product_id", "warehouse_id", "supplier_id", "product", "warehouse", "supplier")},
+        "at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "body": body, "observation": thread.get("observation"), "status": "received",
+    }
+    if outbound:
+        if not mail_configured() or not thread.get("ready") or not thread.get("observation"):
+            raise ValueError("This draft is not ready to send, or email sending is not configured.")
+        if payload.get("snapshot_id") != thread["observation"]["snapshot_id"]:
+            raise ValueError("The stock reading changed. Refresh the draft before sending.")
+        recipient, subject = payload.get("recipient"), payload.get("subject")
+        if not isinstance(recipient, str) or not inventory_mail.valid_address(recipient):
+            raise ValueError("Enter one valid email address.")
+        if not isinstance(subject, str) or not subject.strip() or len(subject) > 200 or "\r" in subject or "\n" in subject:
+            raise ValueError("Enter a subject of up to 200 characters on one line.")
+        entry.update(recipient=recipient, subject=subject, status="sending")
+    elif not thread["last_requested_at"]:
+        raise ValueError("Record a reply after the first email has been sent.")
+    STATE.inventory_mail_history.append(entry)
+    try:
+        _save_state_file(strict=True)
+    except OSError:
+        STATE.inventory_mail_history.pop()
+        raise
+    if outbound:
+        try:
+            inventory_mail.send_supplier_mail(entry)
+        except Exception:
+            entry["status"] = "unconfirmed"
+            _save_state_file(strict=True)
+            raise ValueError("Delivery could not be confirmed. Check the mail provider before sending again.") from None
+        entry["status"] = "sent"
+        entry["at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        _save_state_file(strict=True)
+    return inventory_status()
+
+def update_inventory_feed(payload: dict) -> dict:
+    rows = operations.inventory_rows(payload, planner.load_data(str(DB_PATH)))
+    old = STATE.inventory_feed
+    STATE.inventory_feed = {
+        "id": uuid.uuid4().hex, "received_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "rows": rows, "previous": old["rows"] if old else [],
+    }
+    try:
+        _save_state_file(strict=True)
+    except OSError:
+        STATE.inventory_feed = old
+        raise
+    return inventory_status()
+
+
+def release_inventory_order(payload: dict) -> dict:
+    status = inventory_status()
+    if not status["api_configured"]:
+        raise ValueError("Set an inventory connector token before releasing orders to the API.")
+    entry = next((item for item in status["drafts"] if item["id"] == payload.get("draft_id")), None)
+    order = next((candidate for candidate in (entry or {}).get("planned_orders", [])
+                  if candidate == payload.get("order")), None)
+    if order is None:
+        raise ValueError("This order is no longer in the current inventory review.")
+    same_order = ("SupplierId", "ProductId", "WarehouseId", "OrderWeek")
+    if any(all(item["order"][key] == order[key] for key in same_order) for item in STATE.released_orders):
+        raise ValueError("An order for this supplier, product, warehouse and week has already been released.")
+    released = {
+        "id": uuid.uuid4().hex, "order": order, "approved_rules": entry["approved_rules"],
+        "order_date": (planner.load_data(str(DB_PATH)).planning_start + timedelta(weeks=order["OrderWeek"] - 1)).isoformat(),
+        "released_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }
+    STATE.released_orders.append(released)
+    try:
+        _save_state_file(strict=True)
+    except OSError:
+        STATE.released_orders.pop()
+        raise
+    return {"status": "released", "id": released["id"]}
 
 
 def insights_product(
@@ -1060,10 +1187,15 @@ def _preserved_category_product_ids(text: str, rules: list[dict], data: planner.
     return set()
 
 
-def _message_result(state: State, text: str, files: list, *, scenario: bool = False) -> dict:
+def _message_result(
+    state: State, text: str, files: list, *, scenario: bool = False, interpretation: RuleInterpretation | None = None,
+    advise_schedule: bool = False, preferred_week: int | None = None, protect_product: tuple[int, int] | None = None,
+) -> dict:
     base_data = planner.load_data(str(DB_PATH))
-    parsed, documents, trace_meta = interpret_request(
-        text, files, base_data, state.rules, state.history, langfuse_client=LANGFUSE,
+    interactive = advise_schedule or scenario or protect_product is not None
+    model_options = {"interactive": True} if interactive else {}
+    parsed, documents, trace_meta = (interpretation, [], {}) if interpretation is not None else interpret_request(
+        text, files, base_data, state.rules, state.history, langfuse_client=LANGFUSE, **model_options,
     )
     if LANGFUSE is not None:
         LANGFUSE.update_current_span(metadata={"rule_decision": parsed.decision, **trace_meta})
@@ -1256,13 +1388,45 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
         },
         "status": "pending_approval",
     }
+    schedule = None
+    solve_options = {"wall_time": 22.0} if interactive else {}
     try:
         rules_after = _apply_operation(state.rules, {"operation": operation, "rule": proposed_rule, "target_rule_id": parsed.target_rule_id})
-        # Always calculate a candidate against every active rule before showing it.
-        candidate, _, _, candidate_status = solve_rules(
-            str(DB_PATH), rules_after,
-            hint_orders=(state.plan or {}).get("orders", []) if state.rules else None,
-        )
+        approved_orders = (state.plan or {}).get("orders", [])
+        if advise_schedule and operation == "add" and not proposed_rule["data_changes"]:
+            validate_rule(proposed_rule, base_data)
+            with observation("compare-order-weeks", {"active_rules": len(state.rules)}) as span:
+                schedule = compare_replenishment_weeks(str(DB_PATH), rules_after, proposed_rule, approved_orders, preferred_week)
+                if span is not None and schedule:
+                    advice = schedule["advice"]
+                    span.update(output={"skip_week": advice["skip_week"], "recommended_week": advice["recommended_week"],
+                                        "options_checked": len(advice["options"]), "safe_options": sum(option["safe"] for option in advice["options"])})
+        candidate = schedule["candidate"] if schedule else None
+        if preferred_week is not None and candidate is None:
+            response = {
+                "type": "question",
+                "text": f"I couldn’t confirm a safe move to week {preferred_week}. Choose a checked option or let the planner search the full horizon.",
+            }
+            if schedule:
+                response["schedule_advice"] = schedule["advice"]
+            state.history.append({"role": "assistant", "text": response["text"]})
+            return response
+        if candidate:
+            candidate_status = candidate["status"]
+        else:
+            guard = {"availability_limits": schedule["availability_limits"], "total_lost_limit": schedule["total_lost_limit"]} if schedule else {}
+            if protect_product is not None:
+                _, active_changes = apply_rule_data(base_data, state.rules)
+                approved_data = checker.apply_changes(checker.load_data(str(DB_PATH)), active_changes)
+                approved_lines, errors = checker.read_orders(approved_data, approved_orders)
+                if errors or (state.plan or {}).get("status") == "unavailable":
+                    raise RuleValidationError("There is no verified plan to compare product availability against.")
+                losses = checker.simulate(approved_data, approved_lines)["lost_sales"]
+                guard = {"availability_limits": {key: value for key, value in losses.items() if key[:2] == protect_product},
+                         "total_lost_limit": sum(losses.values())}
+            candidate, _, _, candidate_status = solve_rules(
+                str(DB_PATH), rules_after, hint_orders=approved_orders if state.rules else None, **guard, **solve_options,
+            )
     except RuleValidationError as error:
         response = {"type": "data_gap", "text": str(error)}
         state.history.append({"role": "assistant", "text": response["text"]})
@@ -1276,15 +1440,28 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
         return response
 
     if candidate is None:
+        if protect_product is not None and candidate_status == "INFEASIBLE":
+            response = {"type": "question", "text": "That order timing or quantity cannot preserve forecast availability under the active rules. Try a different order week, supplier, or quantity."}
+            state.history.append({"role": "assistant", "text": response["text"]})
+            return response
+        if schedule and candidate_status == "INFEASIBLE":
+            response = {
+                "type": "question", "schedule_advice": schedule["advice"],
+                "text": "I couldn’t find a plan that skips the selected order week without worsening projected availability under the active rules. Can we keep that week or confirm an earlier delivery?",
+            }
+            state.history.append({"role": "assistant", "text": response["text"]})
+            return response
         if candidate_status != "INFEASIBLE":
             response = solver_failure_response(candidate_status)
+            if schedule:
+                response["schedule_advice"] = schedule["advice"]
             state.history.append({"role": "assistant", "text": response["text"]})
             if LANGFUSE is not None:
                 LANGFUSE.update_current_span(metadata={"rule_decision": "solver_unresolved", "solver_status": candidate_status, **trace_meta})
             return response
 
         standalone, _, _, standalone_status = (
-            solve_rules(str(DB_PATH), [proposed_rule]) if operation != "remove"
+            solve_rules(str(DB_PATH), [proposed_rule], **solve_options) if operation != "remove"
             else (None, None, {}, "NOT_RUN")
         )
         if operation != "remove" and standalone is not None:
@@ -1343,7 +1520,9 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
             "impact": impact,
         }
     else:
+        proposal_id = uuid.uuid4().hex
         state.pending_proposal = {
+            "proposal_id": proposal_id,
             "rule": proposed_rule,
             "operation": operation,
             "target_rule_id": parsed.target_rule_id,
@@ -1363,10 +1542,31 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
         _save_state_file()
         response = {
             "type": "proposal",
+            "proposal_id": proposal_id,
             "text": f"Proposed {operation}: {summary}.{impact_text} Review the evidence and approve to activate it.",
             "rule": proposed_rule,
             "impact": impact,
         }
+    if schedule:
+        advice = schedule["advice"]
+        order_weeks = sorted({
+            line["OrderWeek"] for line in candidate["orders"]
+            if line["ProductId"] == schedule["product_id"] and line["WarehouseId"] in schedule["warehouses"]
+            and line["SupplierId"] in schedule["suppliers"]
+        })
+        advice["order_weeks"] = order_weeks
+        response["schedule_advice"] = advice
+        if advice.get("selected_week") is not None:
+            response["text"] = f"Week {advice['selected_week']} passes the availability and rule checks.\n\n{response['text']}"
+        elif advice["recommended_week"] is not None:
+            feasible = sum(option["safe"] for option in advice["options"])
+            reason = "It has the lowest peak inbound volume of the adjacent options that preserve availability." if feasible > 1 else "It is the only adjacent option that preserves availability and passes the rule checks."
+            response["text"] = f"I suggest ordering in week {advice['recommended_week']}. {reason}\n\n{response['text']}"
+        elif advice["had_orders"]:
+            timing = f"The candidate orders in weeks {', '.join(map(str, order_weeks))}." if order_weeks else "The candidate needs no new orders in this scope."
+            response["text"] = f"Neither adjacent move passed the checks. I re-planned across the full horizon without increasing projected shortages. {timing}\n\n" + response["text"]
+        else:
+            response["text"] = f"There were no matching orders in week {advice['skip_week']} to move. The preview preserves forecast availability.\n\n{response['text']}"
     state.history.append({"role": "assistant", "text": response["text"]})
     if LANGFUSE is not None:
         LANGFUSE.update_current_span(metadata={"rule_decision": parsed.decision, "rule_operation": operation, **trace_meta})
@@ -1403,6 +1603,9 @@ def solver_failure_response(status: str | None) -> dict:
 
 def _match_products(text: str, data: planner.Data) -> list[tuple[int, dict]]:
     lowered = text.casefold()
+    ids = {int(item) for item in re.findall(r"#(\d{1,9})\b", lowered)}
+    if ids:
+        return [(key, product) for key, product in data.products.items() if key in ids]
     matches = [
         (product_id, product)
         for product_id, product in data.products.items()
@@ -1415,7 +1618,14 @@ def _match_products(text: str, data: planner.Data) -> list[tuple[int, dict]]:
         name = re.sub(r"\s+\d+(?:[.,]\d+)?\s*(?:ml|l|kg|g|-pack)$", "", product["name"].casefold())
         if re.search(rf"\b{re.escape(name)}\b", lowered):
             matches.append((product_id, product))
-    return matches
+    if matches:
+        return matches
+    query = re.search(r"\b(?:stock of|buy|order|purchase|restock|replenish)\s+(.+?)(?:\s+(?:in|at|from|for|on|next|this|every)\b|[?.!,]|$)", lowered)
+    term = query.group(1).strip() if query else lowered.strip(" ?.!,")
+    if not term or term in {"it", "this", "that", "them", "more", "again", "now", "next"}:
+        return []
+    return [(key, product) for key, product in data.products.items()
+            if re.search(rf"\b{re.escape(term)}\b", product["name"].casefold())]
 
 
 def _needs_shelf_spot_size(before: dict | None, after: dict | None, units_per_spot: int | None) -> bool:
@@ -1487,6 +1697,342 @@ def _restock_answer(row: dict, units_per_spot: int | None) -> str:
     return "\n\n".join(lines)
 
 
+def _select_question(text: str, choices: list[tuple[str, str]]) -> dict:
+    return {"type": "question", "text": text, "choices": [{"label": label, "text": answer} for label, answer in choices]}
+
+
+def _requested_weeks(text: str) -> list[int]:
+    words = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth",
+             "ninth", "tenth", "eleventh", "twelfth", "thirteenth")
+    pattern = "|".join(words)
+    matches = re.finditer(rf"\bweek\s+(\d{{1,2}})(?:st|nd|rd|th)?\b|\b(?:(\d{{1,2}})(?:st|nd|rd|th)?|({pattern}))\s+week\b", text.casefold())
+    return [int(a or b) if a or b else words.index(word) + 1 for a, b, word in (match.groups() for match in matches)]
+
+
+def _replenishment_cadence(text: str) -> int | None:
+    numbers = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+               "eleven", "twelve", "thirteen")
+    match = re.search(rf"\bevery\s+(\d{{1,3}}|{'|'.join(numbers)})\s+weeks?\b", text)
+    if not match or not re.search(r"\b(buy|order|purchase|reorder|replenish)\b", text):
+        return None
+    if re.search(r"\b(?:do not|don['’]?t|never)\s+(?:buy|order|purchase|reorder|replenish)\b", text):
+        return None
+    value = match.group(1)
+    return int(value) if value.isdigit() else numbers.index(value) + 1
+
+
+def _cancel_planned_order(text: str, state: State, data: planner.Data, matches, warehouses) -> dict | None:
+    lowered = text.casefold().strip(" .!?")
+    request = bool(re.search(r"\bcancel\b.*\borders?\b", lowered) and not re.search(r"\brules?\b", lowered))
+    dialogue = state.replenishment_dialogue
+    if request:
+        weeks = _requested_weeks(text)
+        if len(set(weeks)) > 1:
+            return {"type": "question", "text": "Which single order week would you like to remove from the plan?"}
+        explicit = re.search(r"\borders?\s+(?:for|of)\s+(.+?)(?:\s+(?:in|at|from|on)\b|[?.!,]|$)", lowered)
+        if not explicit:
+            explicit = re.search(r"\bcancel\s+(?:(?:the|my|a)\s+)?(.+?)\s+(?:planned\s+)?orders?\b", lowered)
+        if not matches and explicit:
+            matches = _match_products(explicit.group(1).strip(), data)
+        product = matches[0][0] if len(matches) == 1 else state.insight_scope[0] if not matches and not explicit else None
+        known_warehouse = state.insight_scope[1] if product == state.insight_scope[0] else None
+        dialogue = {"cancel_planned": True, "product": product,
+                    "warehouse": warehouses[0] if len(warehouses) == 1 else known_warehouse,
+                    "week": weeks[0] if weeks else None}
+        state.replenishment_dialogue = dialogue
+    elif not dialogue or not dialogue.get("cancel_planned"):
+        return None
+    elif lowered in {"cancel", "something else", "other", "no"}:
+        state.replenishment_dialogue = None
+        return {"type": "answer", "text": "I left the approved plan unchanged."}
+    elif re.search(r"^(?:what|how much|show me)\b.*\b(?:stock|on hand)\b", lowered):
+        state.replenishment_dialogue = None
+        return None
+    elif dialogue.get("stage") == "product" and len(matches) == 1:
+        dialogue["product"] = matches[0][0]
+    elif dialogue.get("stage") == "warehouse" and len(warehouses) == 1:
+        dialogue["warehouse"] = warehouses[0]
+    elif dialogue.get("stage") == "week":
+        weeks = _requested_weeks(text)
+        if len(weeks) == 1:
+            dialogue["week"] = weeks[0]
+
+    orders = (state.plan or {}).get("orders", [])
+    pid = dialogue["product"]
+    if pid is None:
+        dialogue["stage"] = "product"
+        return _select_question("Which product’s planned order should I remove?", [
+            (f"{item['name']} · #{key}", f"#{key}") for key, item in matches
+        ])
+    orders = [order for order in orders if order["ProductId"] == pid]
+    product = data.products[pid]["name"]
+    wid = dialogue["warehouse"]
+    if wid is None:
+        destinations = sorted({order["WarehouseId"] for order in orders})
+        if len(destinations) == 1:
+            wid = dialogue["warehouse"] = destinations[0]
+        elif destinations:
+            dialogue["stage"] = "warehouse"
+            return _select_question(f"Which warehouse for {product}?", [
+                (data.warehouses[key]["name"], data.warehouses[key]["name"]) for key in destinations
+            ])
+    orders = [order for order in orders if order["WarehouseId"] == wid]
+    if not orders:
+        state.replenishment_dialogue = None
+        return {"type": "answer", "text": f"There are no matching planned orders for {product}. Existing supplier orders are unchanged."}
+    week = dialogue["week"]
+    order_weeks = sorted({order["OrderWeek"] for order in orders})
+    if week is None and len(order_weeks) == 1:
+        week = order_weeks[0]
+    if week not in order_weeks:
+        dialogue["stage"] = "week"
+        return _select_question(f"Which planned order week should I remove for {product}?", [(f"Week {key}", f"Week {key}") for key in order_weeks])
+    state.replenishment_dialogue = None
+    state.insight_scope = (pid, wid)
+    if any((item["order"]["ProductId"], item["order"]["WarehouseId"], item["order"]["OrderWeek"]) == (pid, wid, week)
+           for item in state.released_orders):
+        return {"type": "decline", "text": "An order in that scope was already released. Cancel it with the receiving order system; the approved plan is unchanged."}
+    name = f"No new {product} orders in week {week} · {data.warehouses[wid]['name']}"
+    state.pending_proposal = state.pending_scenario = None
+    return _message_result(state, name, [], interpretation=RuleInterpretation(
+        decision="proposal", operation="add", name=name,
+        description=f"{name}. Existing supplier commitments are unchanged.",
+        constraints=[Constraint(
+            kind="order_line_max", scope=Scope(product_ids=[pid], warehouse_ids=[wid], weeks=[week]),
+            value=0, unit="units", operator="<=",
+        )], evidence=[Evidence(source="Planned-order cancellation", quote=name)],
+    ), advise_schedule=True, protect_product=(pid, wid))
+
+
+def _build_cadence_schedule(state: State, data: planner.Data, dialogue: dict) -> dict:
+    pid, wid, start, cadence = (dialogue[field] for field in ("product", "warehouse", "start", "cadence"))
+    product, warehouse = data.products[pid]["name"], data.warehouses[wid]["name"]
+    eligible = [week for week in data.weeks if week >= start and (week - start) % cadence == 0]
+    excluded = [week for week in data.weeks if week not in eligible]
+    if not excluded:
+        return {"type": "answer", "text": "That schedule already permits orders in every planning week; no additional rule is needed."}
+    weeks = ", ".join(map(str, eligible))
+    text = f"Allow orders for {product} in {warehouse} every {cadence} weeks starting in week {start} (weeks {weeks}), only when needed."
+    state.pending_proposal = state.pending_scenario = None
+    response = _message_result(state, text, [], scenario=dialogue["mode"] == "preview", interpretation=RuleInterpretation(
+        decision="proposal", operation="add", name=f"{cadence}-week ordering schedule · {product}",
+        description=text, constraints=[Constraint(
+            kind="order_line_max", scope=Scope(product_ids=[pid], warehouse_ids=[wid], weeks=excluded),
+            value=0, unit="units", operator="<=", explanation="Blocks off-cycle purchases without forcing an order on an eligible week.",
+        )], evidence=[Evidence(source="Guided replenishment cadence", quote=text)],
+    ), protect_product=(pid, wid))
+    pending = state.pending_scenario if dialogue["mode"] == "preview" else state.pending_proposal
+    if not pending or response["type"] not in {"scenario", "proposal"}:
+        return response
+    effective, _ = apply_rule_data(data, pending["rules_after"])
+    response["scheduled_orders"] = [
+        {"supplier": effective.suppliers[line["SupplierId"]]["name"], "warehouse": warehouse,
+         "order_week": line["OrderWeek"], "delivery_week": line["OrderWeek"] + effective.lanes[line["SupplierId"], pid]["lead_time_weeks"],
+         "quantity": line["Quantity"]}
+        for line in pending["plan_after"]["orders"]
+        if (line["ProductId"], line["WarehouseId"]) == (pid, wid)
+    ]
+    actual = sorted({line["order_week"] for line in response["scheduled_orders"]})
+    planned = f"New orders are planned in weeks {', '.join(map(str, actual))}." if actual else "No new orders are necessary under this forecast."
+    response["text"] = f"Orders are allowed in weeks {weeks}. {planned} This rule does not require an order every cycle.\n\n{response['text']}"
+    return response
+
+
+def _build_guided_schedule(data: planner.Data, dialogue: dict, scoped_orders: list[dict]) -> dict:
+    pid, wid, sid = (dialogue[field] for field in ("product", "warehouse", "supplier"))
+    target, skip, quantity = (dialogue[field] for field in ("target", "skip", "quantity"))
+    if dialogue["move"] and quantity is None:
+        quantity = sum(order["Quantity"] for order in scoped_orders if order["OrderWeek"] == skip)
+        if not quantity:
+            return {"type": "question", "text": "No existing order is scheduled in that source week. Ask me to check a new order or choose a different source week."}
+    scope = {"product_ids": [pid], "warehouse_ids": [wid], "supplier_ids": [sid] if sid is not None else []}
+    constraints = []
+    if skip:
+        # A moved purchase blocks its old week even if the replacement uses another supplier.
+        skip_scope = {**scope, "supplier_ids": [] if dialogue["move"] else scope["supplier_ids"], "weeks": [skip]}
+        constraints.append(Constraint(kind="order_line_max", scope=Scope(**skip_scope), value=0, unit="units", operator="<="))
+    target_scope = Scope(**scope, weeks=[target])
+    if quantity is None:
+        constraints.append(Constraint(kind="aggregate_order_limit", scope=target_scope, value=1, measure="orders", operator=">="))
+    else:
+        constraints.extend(Constraint(kind="aggregate_order_limit", scope=target_scope, value=quantity,
+                                      measure="quantity", unit="units", operator=operator) for operator in (">=", "<="))
+    product = data.products[pid]["name"]
+    location = data.warehouses[wid]["name"]
+    supplier = data.suppliers[sid]["name"] if sid is not None else "any eligible supplier"
+    request = f"Order {f'{quantity:,} units of' if quantity is not None else ''} {product} in {location} in week {target} from {supplier}."
+    if skip:
+        request += f" Do not place the scoped order{'s' if not dialogue['move'] else ''} in week {skip}."
+    STATE.pending_proposal = STATE.pending_scenario = None
+    response = _message_result(STATE, request, [], scenario=dialogue["mode"] == "preview", interpretation=RuleInterpretation(
+        decision="proposal", operation="add", name=f"Week {target} replenishment · {product}",
+        description=request, constraints=constraints, evidence=[Evidence(source="Guided replenishment", quote=request)],
+    ), protect_product=(pid, wid))
+    pending = STATE.pending_scenario if dialogue["mode"] == "preview" else STATE.pending_proposal
+    if pending and response["type"] in {"scenario", "proposal"}:
+        effective, _, _ = _insights_inputs(include_drafts=False)
+        response["scheduled_orders"] = [
+            {"supplier": effective.suppliers[line["SupplierId"]]["name"], "warehouse": location,
+             "order_week": target, "delivery_week": target + effective.lanes[line["SupplierId"], pid]["lead_time_weeks"],
+             "quantity": line["Quantity"]}
+            for line in pending["plan_after"]["orders"]
+            if (line["ProductId"], line["WarehouseId"], line["OrderWeek"]) == (pid, wid, target)
+        ]
+    return response
+
+
+def _guided_replenishment(text: str, state: State, data: planner.Data, matches, warehouses) -> dict | None:
+    lowered = text.casefold().strip(" .!?")
+    dialogue = state.replenishment_dialogue
+    weeks = _requested_weeks(lowered)
+    cadence = _replenishment_cadence(lowered)
+    starts_move = bool(weeks and re.search(r"\b(move|bring forward|reschedule|shift)\b", lowered)
+                       and re.search(r"\b(purchase|order|buy|delivery)\b", lowered))
+    asks_week = bool(weeks and re.search(r"\b(?:buy|purchase|order)\b", lowered)
+                     and re.search(r"\b(?:can|could|should|feasible|instead|want)\b", lowered))
+    combines_weeks = len(set(weeks)) > 1 and bool(re.search(
+        r"\b(?:and|but|then|instead)\s+(?:(?:require|place|make)\s+(?:an?\s+)?)?(?:order|purchase|buy|reorder)\b",
+        lowered,
+    ))
+    if dialogue and re.search(r"^(?:what|how much|show me)\b.*\b(?:stock|on hand)\b", lowered):
+        state.replenishment_dialogue = None
+        return None
+    if cadence is not None and not 1 <= cadence <= len(data.weeks):
+        state.replenishment_dialogue = None
+        return {"type": "question", "text": f"Choose a repeat interval of 1 to {len(data.weeks)} weeks."}
+    if not dialogue or cadence is not None:
+        if cadence is None and not (starts_move or asks_week or combines_weeks):
+            return None
+        before = weeks[0] if len(weeks) > 1 and (starts_move or re.search(r"\b(?:not|forbid|skip|no)\b", lowered)) else None
+        dialogue = {"target": weeks[-1] if weeks and cadence is None else None, "skip": before, "move": starts_move, "stage": "",
+                    "cadence": cadence, "start": weeks[-1] if weeks and cadence is not None else None,
+                    "product": matches[0][0] if len(matches) == 1 else state.insight_scope[0] if not matches else None,
+                    "warehouse": warehouses[0] if len(warehouses) == 1 else None}
+        if not warehouses and dialogue["product"] == state.insight_scope[0]:
+            dialogue["warehouse"] = state.insight_scope[1]
+        state.replenishment_dialogue = dialogue
+    elif lowered in {"other", "cancel", "something else"}:
+        state.replenishment_dialogue = None
+        return {"type": "question", "text": "What would you like to check instead?"}
+    else:
+        stage = dialogue["stage"]
+        if stage == "product" and len(matches) == 1:
+            dialogue["product"] = matches[0][0]
+        elif stage == "mode":
+            if lowered in {"preview", "yes", "check feasibility", "preview the plan"}:
+                dialogue["mode"] = "preview"
+            elif lowered in {"propose a rule", "rule", "create a rule", "create rule"}:
+                dialogue["mode"] = "rule"
+            elif lowered == "no":
+                state.replenishment_dialogue = None
+                return {"type": "question", "text": "What would you like to check instead?"}
+        elif stage == "warehouse" and len(warehouses) == 1:
+            dialogue["warehouse"] = warehouses[0]
+        elif stage == "cadence_start" and len(weeks) == 1 and weeks[0] in data.weeks:
+            dialogue["start"] = weeks[0]
+        elif stage == "source_week" and len(weeks) == 1 and weeks[0] in dialogue.get("source_weeks", []):
+            dialogue["skip"] = weeks[0]
+        elif stage == "supplier":
+            named = [sid for sid in dialogue.get("supplier_options", []) if data.suppliers[sid]["name"].casefold() == lowered]
+            if lowered in {"all suppliers", "any supplier"}:
+                dialogue["supplier"] = None
+            elif len(named) == 1:
+                dialogue["supplier"] = named[0]
+        elif stage == "quantity":
+            if lowered in {"let agnes select quantity", "recommended quantity", "choose for me"}:
+                dialogue["quantity"] = None
+            elif re.fullmatch(r"\d{1,9}(?:\s+units?)?", lowered):
+                quantity = int(lowered.split()[0])
+                if quantity > 0:
+                    dialogue["quantity"] = quantity
+            elif lowered == "enter quantity":
+                return {"type": "question", "text": "How many units should I check? Enter a positive whole number."}
+    repeat = dialogue.get("cadence")
+    if not repeat and (dialogue["target"] not in data.weeks or dialogue["skip"] is not None and (
+        dialogue["skip"] not in data.weeks or dialogue["skip"] == dialogue["target"]
+    )):
+        state.replenishment_dialogue = None
+        return {"type": "question", "text": "Which two distinct planning weeks should I compare? Use week numbers from the current horizon."}
+    pid = dialogue["product"]
+    if pid is None:
+        dialogue["stage"] = "product"
+        return _select_question("Which product should I check?", [
+            (f"{product['name']} · #{key}", f"#{key}") for key, product in matches
+        ])
+    product = data.products[pid]["name"]
+    if "mode" not in dialogue:
+        dialogue["stage"] = "mode"
+        schedule = f"a {repeat}-week ordering schedule" if repeat else f"ordering in week {dialogue['target']}"
+        return _select_question(f"For {product} (#{pid}), would you like to preview {schedule} or propose a rule?", [
+            ("Preview the plan", "Preview"), ("Propose a rule", "Propose a rule"), ("Something else", "Something else"),
+        ])
+    wid = dialogue["warehouse"]
+    if wid is None:
+        dialogue["stage"] = "warehouse"
+        return _select_question(f"Which warehouse for {product}?", [(item["name"], item["name"]) for item in data.warehouses.values()])
+    state.insight_scope = (pid, wid)
+    if repeat:
+        if dialogue["start"] not in data.weeks:
+            dialogue["stage"] = "cadence_start"
+            return _select_question(f"Which week should the {repeat}-week schedule start? This permits orders on those weeks when needed.", [
+                (f"Week {start}", f"Week {start}") for start in data.weeks[:repeat]
+            ])
+        state.replenishment_dialogue = None
+        response = _build_cadence_schedule(state, data, dialogue)
+        if response["type"] == "question":
+            dialogue["stage"] = "cadence_start"
+            previous = dialogue.pop("start")
+            dialogue["start"] = None
+            alternatives = [(f"Start week {week}", f"Week {week}") for week in data.weeks[:repeat] if week != previous]
+            if alternatives:
+                state.replenishment_dialogue = dialogue
+                return _select_question(f"The schedule starting in week {previous} could not preserve forecast availability under the active rules. Try another start week?", [
+                    *alternatives, ("Cancel", "Cancel"),
+                ])
+        return response
+    scoped_orders = [order for order in (state.plan or {}).get("orders", [])
+                     if order["ProductId"] == pid and order["WarehouseId"] == wid]
+    if dialogue["move"] and dialogue["skip"] is None:
+        source_weeks = sorted({order["OrderWeek"] for order in scoped_orders if order["OrderWeek"] != dialogue["target"]})
+        if len(source_weeks) == 1:
+            dialogue["skip"] = source_weeks[0]
+        elif not source_weeks:
+            state.replenishment_dialogue = None
+            return {"type": "question", "text": f"I found no existing order for {product} to move to week {dialogue['target']}. Ask me to check a new order if that’s what you want."}
+        else:
+            dialogue.update(stage="source_week", source_weeks=source_weeks)
+            return _select_question("Which of the existing order weeks should I move?", [(f"Week {week}", f"Week {week}") for week in source_weeks])
+    effective, _ = apply_rule_data(data, state.rules)
+    supplier_options = [sid for (sid, key), lane in effective.lanes.items()
+                        if key == pid and lane["lead_time_weeks"] is not None and dialogue["target"] + lane["lead_time_weeks"] <= data.weeks[-1]]
+    if not supplier_options:
+        state.replenishment_dialogue = None
+        return {"type": "decline", "text": f"No eligible supplier could deliver {product} within the horizon from that order week."}
+    if "supplier" not in dialogue:
+        dialogue.update(stage="supplier", supplier_options=supplier_options)
+        return _select_question(f"Which supplier should I check for {product}?", [
+            ("Any eligible supplier", "Any supplier"),
+            *((data.suppliers[sid]["name"], data.suppliers[sid]["name"]) for sid in supplier_options),
+        ])
+    if "quantity" not in dialogue:
+        dialogue["stage"] = "quantity"
+        prompt = "Enter the quantity in units, or let Agnes select it from the plan and supplier constraints."
+        choices = [("Let Agnes select quantity", "Let Agnes select quantity")]
+        if dialogue["move"]:
+            planned = sum(order["Quantity"] for order in scoped_orders if order["OrderWeek"] == dialogue["skip"])
+            if planned:
+                choices.append((f"Check existing order · {planned:,} units", f"{planned} units"))
+        elif dialogue["supplier"] is not None:
+            lane = effective.lanes[dialogue["supplier"], pid]
+            minimum = lane["min_order_quantity"]
+            if minimum:
+                choices.append((f"Check supplier minimum · {minimum:,} units", f"{minimum} units"))
+        choices.append(("Enter quantity", "Enter quantity"))
+        return _select_question(prompt, choices)
+    state.replenishment_dialogue = None
+    return _build_guided_schedule(data, dialogue, scoped_orders)
+
+
 def _insight_chat_response(text: str, state: State) -> dict | None:
     lowered = text.casefold()
     data = planner.load_data(str(DB_PATH))
@@ -1495,6 +2041,12 @@ def _insight_chat_response(text: str, state: State) -> dict | None:
         key for key, warehouse in data.warehouses.items()
         if re.search(rf"\b{re.escape(warehouse['name'].casefold())}\b", lowered)
     ]
+    cancellation = _cancel_planned_order(text, state, data, matches, warehouses)
+    if cancellation is not None:
+        return cancellation
+    guided = _guided_replenishment(text, state, data, matches, warehouses)
+    if guided is not None:
+        return guided
     previous_product, previous_warehouse = state.insight_scope
     spot_size = re.search(r"\b(\d{1,8})\s+units?\s+(?:per|in (?:a|one))\s+(?:shelf\s+)?spots?\b|\b(?:shelf\s+)?spots?\s+holds?\s+(\d{1,8})\b", lowered)
     bare_spot_size = re.fullmatch(r"(\d{1,8})(?:\s+units?)?[.!]?", lowered.strip()) if state.insight_followup == "space" else None
@@ -1514,7 +2066,7 @@ def _insight_chat_response(text: str, state: State) -> dict | None:
         return None
     state.insight_followup = intent
     if len(matches) > 1:
-        return {"type": "question", "text": "Which product should I use: " + ", ".join(item["name"] for _, item in matches) + "?"}
+        return _select_question("Which product should I check?", [(f"{item['name']} · #{pid}", f"#{pid}") for pid, item in matches])
     if not matches and not warehouses and re.search(
         r"\b(?:stock of|buy|restock)\s+(?!(?:next|it|this|that|them|more|again|in|now)\b)[a-z]", lowered,
     ):
@@ -1527,11 +2079,9 @@ def _insight_chat_response(text: str, state: State) -> dict | None:
     if product_id is None:
         return {"type": "question", "text": "Which product should I check? For example, “When should I buy Olive Oil 500 ml in Hamburg?”"}
     if warehouse_id is None and len(data.warehouses) > 1 and intent in {"improve", "restock", "missing", "space"}:
-        return {
-            "type": "question",
-            "text": f"Which warehouse for {data.products[product_id]['name']}: "
-            + " or ".join(item["name"] for item in data.warehouses.values()) + "?",
-        }
+        return _select_question(f"Which warehouse for {data.products[product_id]['name']}?", [
+            (item["name"], item["name"]) for item in data.warehouses.values()
+        ])
     named_suppliers = [key for key, supplier in data.suppliers.items() if supplier["name"].casefold() in lowered]
     if intent == "improve":
         if named_suppliers:
@@ -1600,16 +2150,19 @@ def _insight_chat_response(text: str, state: State) -> dict | None:
         "type": "data_gap" if first_missing and intent != "stock" else "answer",
         "text": "\n\n".join(filter(None, lines)),
         "insight_products": rows,
+        "insight_intent": intent,
+        "reference_supplier_timing": intent == "restock" and not named_suppliers,
         "next_question": first_missing if intent != "stock" else None,
         "needs_shelf_spot_size": intent == "restock" and not named_suppliers and not first_missing and
             _needs_shelf_spot_size(simulation.get("baseline"), simulation.get("improved"), state.shelf_spot_sizes.get((product_id, warehouse_id))),
     }
 
 
-def handle_message(state: State, text: str, files: list) -> dict:
+def handle_message(state: State, text: str, files: list, *, advise_schedule: bool = False) -> dict:
     state.pending_proposal = None
     state.pending_scenario = None
-    return _message_result(state, text, files)
+    state.replenishment_dialogue = None
+    return _message_result(state, text, files, advise_schedule=True) if advise_schedule else _message_result(state, text, files)
 
 
 def handle_insight_chat(state: State, text: str, *, opportunity: dict | None = None) -> dict:
@@ -1632,9 +2185,38 @@ def handle_insight_chat(state: State, text: str, *, opportunity: dict | None = N
     }
     if response.get("needs_shelf_spot_size"):
         state.insight_followup = "space"
+    if state.replenishment_dialogue is not None:
+        response["guided_replenishment"] = True
     state.history.append({"role": "user", "text": text})
     state.history.append({"role": "assistant", "text": response["text"]})
     return response
+
+
+def _ordinary_stock_lookup(body: dict) -> bool:
+    text = body.get("text")
+    return isinstance(text, str) and not body.get("files") and not body.get("opportunity") and bool(
+        re.search(r"^\s*(?:what|how much|show|check|current)\b.*\b(?:stock|inventory|on hand)\b", text, re.IGNORECASE)
+        and not re.search(r"\b(?:cancel|move|replace|approve|change|order|restock)\b", text, re.IGNORECASE)
+    )
+
+
+def _stock_while_planning(text: str) -> dict:
+    # Only read the recorded snapshot. Do not share pending workflow state with the running solver.
+    data = planner.load_data(str(DB_PATH))
+    matches = _match_products(text, data)
+    if len(matches) != 1:
+        return _select_question("Which product’s stock should I check?", [
+            (f"{product['name']} · #{key}", f"#{key}") for key, product in matches
+        ])
+    pid, product = matches[0]
+    selected = [wid for wid, warehouse in data.warehouses.items()
+                if re.search(rf"\b{re.escape(warehouse['name'])}\b", text, re.IGNORECASE)]
+    locations = selected or list(data.warehouses)
+    rows = []
+    for wid in locations:
+        quantity = data.stock.get((pid, wid))
+        rows.append(f"{data.warehouses[wid]['name']}: {f'{quantity:,} units' if quantity is not None else 'stock not recorded'}")
+    return {"type": "answer", "text": f"{product['name']} (#{pid}) at planning start: " + "; ".join(rows) + "."}
 
 
 def handle_scenario(state: State, text: str, files: list) -> dict:
@@ -1643,11 +2225,67 @@ def handle_scenario(state: State, text: str, files: list) -> dict:
     return _message_result(state, text, files, scenario=True)
 
 
+def preview_replenishment(payload: dict) -> dict:
+    pid = _whole_number(payload.get("product_id"), "Product ID", positive=True)
+    wid = _whole_number(payload.get("warehouse_id"), "Warehouse ID", positive=True)
+    days = _whole_number(payload["days"], "Days of supply", positive=True) if payload.get("days") not in (None, "") else None
+    skip_week = _whole_number(payload["skip_week"], "Week to skip", positive=True) if payload.get("skip_week") not in (None, "") else None
+    preferred_week = _whole_number(payload["preferred_week"], "Preferred replacement week", positive=True) if payload.get("preferred_week") not in (None, "") else None
+    data, offers, history = _insights_inputs(include_drafts=False)
+    if pid not in data.products or wid not in data.warehouses or days and days > len(data.weeks) * 7 or skip_week and skip_week not in data.weeks:
+        raise ValueError("Choose a product, warehouse, and week or days of supply within the planning horizon.")
+    if days is None and skip_week is None:
+        raise ValueError("Enter a week to skip, a delivery stock cap, or both.")
+    if preferred_week is not None and (skip_week is None or abs(skip_week - preferred_week) != 1 or preferred_week not in data.weeks):
+        raise ValueError("The preferred week must be immediately before or after the skipped week and inside the planning horizon.")
+    current = insights.analyze_product(data, pid, wid, offers, history, STATE.rules, (STATE.plan or {}).get("orders", []))
+    if current["parameters"]["daily_use"] in (None, 0) or current["parameters"]["stock_now"] is None or _draft_affects(pid, wid):
+        return {"type": "data_gap", "text": "This preview needs verified on-hand stock and a positive demand forecast."}
+    product_location = f"{data.products[pid]['name']} in {data.warehouses[wid]['name']}"
+    constraints, instructions = [], []
+    if skip_week:
+        constraints.append(Constraint(
+            kind="order_line_max", scope=Scope(product_ids=[pid], warehouse_ids=[wid], weeks=[skip_week]),
+            value=0, unit="units", operator="<=", explanation="Do not place new orders in the selected week.",
+        ))
+        instructions.append(f"Place no new orders in week {skip_week} for {product_location}.")
+    if days:
+        shelf = current["parameters"]["shelf_life_days"]
+        if not shelf or shelf <= 0:
+            return {"type": "data_gap", "text": f"What is the recorded shelf life for {data.products[pid]['name']}? Add it before previewing a shelf-life cap."}
+        days = min(days, int(shelf))
+        constraints.append(Constraint(
+            kind="start_stock_max_on_arrival", scope=Scope(product_ids=[pid], warehouse_ids=[wid]),
+            value=days, unit="days", operator="<=", explanation="Limit stock after a new delivery to the selected cover or recorded shelf life, whichever is shorter.",
+        ))
+        instructions.append(f"Cap on-hand inventory immediately after new deliveries of {product_location} at {days} days of forecast demand.")
+    request_text = " ".join(instructions)
+    STATE.pending_proposal = None
+    STATE.pending_scenario = None
+    response = _message_result(STATE, request_text, [], scenario=True, advise_schedule=True, preferred_week=preferred_week, interpretation=RuleInterpretation(
+        decision="proposal", operation="add", name=f"Replenishment for {product_location}", description=request_text,
+        constraints=constraints,
+        evidence=[Evidence(quote=request_text, source="Replenishment preview")],
+    ))
+    if response["type"] == "scenario":
+        candidate_orders = STATE.pending_scenario["plan_after"]["orders"]
+        candidate = insights.analyze_product(data, pid, wid, offers, history, STATE.rules, candidate_orders)
+        response["replenishment"] = {
+            "product_id": pid, "warehouse_id": wid, "days": days, "skip_week": skip_week,
+            "current": current["simulation"]["current"], "candidate": candidate["simulation"]["current"],
+            "series": candidate["simulation"]["series"],
+            "orders": [order for order in candidate_orders if order["ProductId"] == pid and order["WarehouseId"] == wid],
+        }
+    return response
+
+
 def handle_scenario_proposal(state: State, scenario_id: str) -> dict:
     scenario = state.pending_scenario
     if not scenario or scenario["id"] != scenario_id:
         return {"error": "That temporary scenario has expired. Run the preview again."}
+    proposal_id = uuid.uuid4().hex
     state.pending_proposal = {
+        "proposal_id": proposal_id,
         "rule": scenario["rule"],
         "operation": scenario["operation"],
         "target_rule_id": scenario["target_rule_id"],
@@ -1667,6 +2305,7 @@ def handle_scenario_proposal(state: State, scenario_id: str) -> dict:
     rule = state.pending_proposal["rule"]
     return {
         "type": "proposal",
+        "proposal_id": proposal_id,
         "text": f"The scenario is now a pending {state.pending_proposal['operation']} proposal for {rule['name']}. The active plan is still unchanged; approve to activate it.",
         "rule": rule,
     }
@@ -1729,11 +2368,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         route = urlsplit(self.path).path
-        if route in {"/", "/index.html", "/app.css", "/app.js"}:
+        if route in {"/", "/index.html", "/app.css", "/app.js", "/spherecast-logo.svg"}:
             self.serve_frontend(route)
             return
+        if route == "/health":
+            self.reply({"status": "ok"})
+            return
         span_name = {
-            "/health": "health-check",
             "/plan": "get-plan",
             "/rules": "get-rules",
             "/data/overview": "get-data-overview",
@@ -1742,15 +2383,15 @@ class Handler(BaseHTTPRequestHandler):
             "/insights/product": "get-insight-product",
             "/cases": "get-example-cases",
             "/documents": "get-example-documents",
+            "/connectors/status": "get-inventory-connector-status",
+            "/connectors/orders": "get-released-inventory-orders",
         }.get(route, "unknown-get")
         request_input = {"method": "GET", "route": route}
         request_metadata = {"route": route, "method": "GET", "active_rule_count": len(STATE.rules)}
         request_tags = ["http", route.strip("/") or "root"]
         with request_trace(span_name, request_input, state=STATE, metadata=request_metadata, tags=request_tags):
             try:
-                if route == "/health":
-                    self.reply({"status": "ok"}, trace_output=True)
-                elif route == "/plan":
+                if route == "/plan":
                     self.reply(STATE.plan, trace_output=True)
                 elif route == "/rules":
                     self.reply({"rules": STATE.rules, "audit": STATE.audit}, trace_output=True)
@@ -1785,6 +2426,14 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(example_cases(), trace_output=True)
                 elif route == "/documents":
                     self.reply(example_documents(), trace_output=True)
+                elif route == "/connectors/status":
+                    self.reply(inventory_status(), trace_output=True)
+                elif route == "/connectors/orders":
+                    if not operations.connector_authorized(os.environ.get("INVENTORY_CONNECTOR_TOKEN", ""), self.headers.get("Authorization", "")):
+                        self.reply({"error": "Connector token required."}, 401)
+                        return
+                    with STATE._lock:
+                        self.reply({"orders": STATE.released_orders}, trace_output=True)
                 else:
                     self.reply({"error": "unknown path"}, 404, trace_output=True)
             except KeyError:
@@ -1797,22 +2446,58 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         route = urlsplit(self.path).path
+        if route == "/voice":
+            with request_trace("listen-to-agnes", {"method": "POST", "route": route}, state=STATE, tags=["voice"]):
+                self.reply_voice()
+            return
         span_name = {
             "/reset": "reset-session",
             "/message": "handle-message",
             "/scenario": "preview-rule-scenario",
+            "/scenario/replenishment": "preview-replenishment-schedule",
             "/scenario/propose": "propose-previewed-rule",
             "/approve": "approve-rule",
             "/insights/data": "submit-insight-data",
             "/insights/improve": "improve-stock-band",
             "/insights/review": "review-stock-opportunities",
             "/insights/chat": "insight-chat",
+            "/connectors/import": "import-inventory-snapshot",
+            "/connectors/feed": "receive-inventory-snapshot",
+            "/connectors/release": "release-inventory-order",
+            "/connectors/mail/send": "send-supplier-mail",
+            "/connectors/mail/reply": "record-supplier-reply",
         }.get(route, "handle-request")
         length = int(self.headers.get("Content-Length") or 0)
+        if route.startswith("/connectors/"):
+            if length > 1_000_000 or length < 0:
+                self.reply({"error": "Use an inventory payload under 1 MB."}, 413)
+                return
+            if route in {"/connectors/feed", "/connectors/release", "/connectors/mail/send"}:
+                key = "INVENTORY_MAIL_TOKEN" if route == "/connectors/mail/send" else "INVENTORY_CONNECTOR_TOKEN"
+                if not operations.connector_authorized(os.environ.get(key, ""), self.headers.get("Authorization", "")):
+                    self.reply({"error": "Connector token required."}, 401)
+                    return
+            else:
+                origin = urlsplit(self.headers.get("Origin", ""))
+                if origin.netloc != self.headers.get("Host") or origin.scheme not in {"http", "https"}:
+                    self.reply({"error": "Open the planning workspace to make this change."}, 403)
+                    return
         request_body = self.rfile.read(length) or b"{}"
         request_input = {"method": "POST", "route": route, "body_bytes": length}
         request_metadata = {"route": route, "method": "POST", "active_rule_count": len(STATE.rules)}
         request_tags = ["http", route.strip("/") or "root"]
+        if route == "/insights/chat":
+            try:
+                lookup = json.loads(request_body)
+            except (ValueError, UnicodeError):
+                lookup = None
+            if isinstance(lookup, dict) and _ordinary_stock_lookup(lookup):
+                if STATE._lock.acquire(blocking=False):
+                    STATE._lock.release()
+                else:
+                    with request_trace("lookup-stock-while-planning", request_input, tags=["inventory"]):
+                        self.reply(_stock_while_planning(lookup["text"]), trace_output=True)
+                    return
         with STATE._lock, request_trace(span_name, request_input, state=STATE, metadata=request_metadata, tags=request_tags) as span:
             try:
                 body = json.loads(request_body)
@@ -1836,12 +2521,28 @@ class Handler(BaseHTTPRequestHandler):
                     }
                     if span is not None:
                         span.update(input=message_input)
-                    response = handle_message(STATE, text, files)
+                    response = handle_message(STATE, text, files, advise_schedule=True) if body.get("advise_schedule") is True else handle_message(STATE, text, files)
                 elif route == "/insights/chat":
                     if body.get("files"):
                         self.reply({"error": "Attachments are supported in rule and preview modes."}, 400, trace_output=True)
                         return
                     response = handle_insight_chat(STATE, body.get("text", ""), opportunity=body.get("opportunity"))
+                elif route in {"/connectors/import", "/connectors/feed", "/connectors/release"}:
+                    try:
+                        if not isinstance(body, dict):
+                            raise ValueError("Send an inventory object.")
+                        response = release_inventory_order(body) if route == "/connectors/release" else update_inventory_feed(body)
+                    except ValueError as error:
+                        self.reply({"error": str(error)}, 400)
+                        return
+                elif route in {"/connectors/mail/send", "/connectors/mail/reply"}:
+                    try:
+                        if not isinstance(body, dict):
+                            raise ValueError("Send one message object.")
+                        response = record_inventory_mail(body, outbound=route.endswith("/send"))
+                    except ValueError as error:
+                        self.reply({"error": str(error)}, 400)
+                        return
                 elif route == "/scenario":
                     text = body.get("text", "")
                     files = body.get("files", [])
@@ -1851,6 +2552,12 @@ class Handler(BaseHTTPRequestHandler):
                             "file_names": [file.get("name", "") for file in files],
                         })
                     response = handle_scenario(STATE, text, files)
+                elif route == "/scenario/replenishment":
+                    try:
+                        response = preview_replenishment(body)
+                    except (TypeError, ValueError) as error:
+                        self.reply({"error": str(error)}, 400)
+                        return
                 elif route == "/scenario/propose":
                     response = handle_scenario_proposal(STATE, str(body.get("scenario_id", "")))
                 elif route == "/approve":
@@ -1893,10 +2600,14 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 elif route == "/insights/review":
                     response = run_stock_review()
+                    if span is not None:
+                        span.update(output={"status": "complete", "opportunities": len(response["opportunities"])})
                 else:
                     self.reply({"error": "unknown path"}, 404, trace_output=True)
                     return
                 self.reply(response, trace_output=True)
+            except (BrokenPipeError, ConnectionResetError):  # Browser stopped waiting.
+                return
             except Exception as error:  # pragma: no cover - defensive HTTP handling
                 print(f"POST {route} failed: {type(error).__name__}: {error}", flush=True)
                 if LANGFUSE is not None:
@@ -1905,6 +2616,56 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *arguments) -> None:
         print(f"{self.command} {self.path}", flush=True)
+
+    def reply_voice(self) -> None:
+        origin = urlsplit(self.headers.get("Origin", ""))
+        if origin.netloc != self.headers.get("Host") or origin.scheme not in {"http", "https"}:
+            self.reply({"error": "Open the planning workspace to listen."}, 403)
+            return
+        if not os.environ.get("OPENAI_API_KEY"):
+            self.reply({"error": "OpenAI voice is not configured."}, 503)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 30_000:
+                raise ValueError
+            payload = json.loads(self.rfile.read(length))
+            text = payload.get("text") if isinstance(payload, dict) else None
+            if not isinstance(text, str) or not text.strip() or len(text) > 4000:
+                raise ValueError
+        except (ValueError, UnicodeError):
+            self.reply({"error": "Send up to 4,000 characters to read aloud."}, 400)
+            return
+        try:
+            model = "gpt-4o-mini-tts"
+            spoke = LANGFUSE.start_as_current_observation(
+                as_type="generation", name="generate-agnes-speech", model=model, input={"characters": len(text)},
+                metadata={"voice": "coral"},
+            ) if LANGFUSE is not None else nullcontext(None)
+            with spoke as generation:
+                try:
+                    with OpenAI(timeout=18, max_retries=0) as client:
+                        voice = client.audio.speech.create(
+                            model=model, voice="coral", input=text,
+                            instructions="Speak in a warm, natural feminine voice. Sound like a helpful colleague. Use unhurried phrasing and clear pronunciation of dates, quantities, and currency.",
+                            response_format="mp3",
+                        ).content
+                except Exception as error:
+                    if generation is not None:
+                        generation.update(level="ERROR", status_message=type(error).__name__)
+                    raise
+                if generation is not None:
+                    generation.update(output={"audio_bytes": len(voice)})
+        except Exception as error:
+            print(f"Voice request failed: {type(error).__name__}", flush=True)
+            self.reply({"error": "OpenAI voice is unavailable."}, 502)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/mpeg")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(voice)))
+        self.end_headers()
+        self.wfile.write(voice)
 
     def serve_frontend(self, route: str) -> None:
         filename = "index.html" if route in {"/", "/index.html"} else route.lstrip("/")
@@ -1957,8 +2718,9 @@ def data_overview() -> dict:
 
     plan = STATE.plan or {"orders": []}
     effective_data, changes = apply_rule_data(planner.load_data(str(DB_PATH)), STATE.rules)
+    base_checker_data = checker.load_data(str(DB_PATH))
     checked = checker.check_plan(
-        checker.load_data(str(DB_PATH)), plan.get("orders", []),
+        base_checker_data, plan.get("orders", []),
         rules=checker_rules(effective_data, STATE.rules), data_changes=changes,
     )
     return {
@@ -1970,6 +2732,9 @@ def data_overview() -> dict:
         "suppliers_missing_country": missing_country,
         "stock_units": stock_units,
         "weekly_demand": weekly_demand,
+        "next_month_cost": operations.next_month_cost(
+            checker.apply_changes(base_checker_data, changes), plan.get("orders", []), date.today(),
+        ) if STATE.plan and plan.get("status") != "unavailable" and checked["valid"] else None,
         "bonus_assets": bonus_asset_summary(),
         "plan": {
             "order_lines": len(plan.get("orders", [])),

@@ -2,7 +2,6 @@ const state = {
   overview: null,
   rules: [],
   audit: [],
-  cases: [],
   documents: [],
   insights: null,
   stockSearch: "",
@@ -17,7 +16,7 @@ const state = {
   stockBusy: false,
   stockReviewBusy: false,
   stockError: "",
-  view: ["stock", "cockpit", "data", "rules", "documents", "cases", "signals"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "stock",
+  view: ["stock", "cockpit", "data", "rules", "documents", "signals", "connectors", "inventory"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "stock",
   selectedFiles: [],
   table: "Product",
   offset: 0,
@@ -93,8 +92,18 @@ function formatValue(value, suffix = "") {
 function orderDeadline(parameters) {
   const estimate = parameters.buffered_restock;
   if (!estimate) return "—";
-  if (estimate.too_late) return "Standard lead too late";
+  if (estimate.too_late) return "Ask about faster delivery";
   return estimate.order_by || "No order needed";
+}
+
+function rackPace(parameters) {
+  if (parameters.daily_use == null) return "Demand not recorded";
+  return `${formatValue(parameters.daily_use)} units/day`;
+}
+
+function matchesProduct(query, id, text) {
+  const match = query.match(/^#?(\d+)$/);
+  return match ? String(id) === match[1] : text.toLowerCase().includes(query);
 }
 
 function stockChart(row) {
@@ -219,11 +228,14 @@ function stockDetail(row) {
     <div class="stock-detail-head"><div><span class="stock-detail-location">${escapeHTML(row.warehouse.name)}</span><h2>${escapeHTML(row.product.name)}</h2><p>${escapeHTML(row.status_reason || "")}</p></div><span class="stock-status ${escapeHTML(row.status)}">${stockStatus(row.status)}</span></div>
     <div class="stock-parameters">
       <div><span>On hand</span><b>${stockKnown ? formatValue(p.stock_now, " units") : "Missing"}</b></div>
-      <div><span>Forecast use / day</span><b>${demandKnown ? formatValue(p.daily_use, " units") : "Missing"}</b></div>
-      <div><span>Stock cover</span><b>${stockKnown && demandKnown ? formatValue(p.cover_days, " days") : "—"}</b></div>
+      <div><span>Average daily demand forecast</span><b>${rackPace(p)}</b>${p.stock_now > 0 && p.daily_use != null ? `<small>Daily demand is about ${formatValue(Number((100 * p.daily_use / p.stock_now).toFixed(1)))}% of the recorded count</small>` : ""}</div>
+      <div><span>Days of supply</span><b>${stockKnown && demandKnown ? formatValue(p.cover_days, " days") : "—"}</b></div>
       <div><span>Order by · includes 2-day buffer</span><b>${escapeHTML(orderDeadline(p))}</b></div>
-      <div><span>Simulated policy arrival</span><b>${escapeHTML(p.next_arrival_date || "Not predicted")}</b></div>
       <div><span>Next scheduled arrival</span><b>${escapeHTML(p.next_scheduled_restock_date || "None recorded")}</b></div>
+    </div>
+    <details class="stock-technical"><summary>Supplier and ordering details</summary>
+    <div class="stock-parameters">
+      <div><span>Simulated policy arrival</span><b>${escapeHTML(p.next_arrival_date || "Not predicted")}</b></div>
       <div><span>Supplier lead time</span><b>${formatValue(p.lead_time_weeks, " weeks")}</b></div>
       <div><span>Minimum order</span><b>${formatValue(p.minimum_order_quantity, " units")}</b></div>
       <div><span>Shelf life</span><b>${p.shelf_life_days > 0 ? formatValue(p.shelf_life_days, " days") : "Missing"}</b></div>
@@ -231,22 +243,24 @@ function stockDetail(row) {
       <div><span>Suggested reorder point</span><b>${formatValue(p.reorder_point_units, " units")}</b></div>
       <div><span>Suggested order size</span><b>${formatValue(p.suggested_order_qty, " units")}</b></div>
     </div>
+    </details>
     <div class="stock-rule"><b>Current stock rules</b><span>${rules.length ? rules.map(escapeHTML).join(" · ") : "No custom stock rule; approved base plan applies."}</span></div>
-    <div class="stock-rule"><button type="button" class="subtle-button" id="ask-stock-timing">Ask Agnes when to buy</button></div>
+    <div class="stock-rule stock-rule-actions"><button type="button" class="primary-button" id="ask-stock-timing">Ask when to order</button>
+    ${stockKnown ? `<details class="stock-adjust"><summary>Update stock count</summary><form id="stock-count-form"><label for="stock-count">Units counted at the planning start</label><div class="stock-form-row"><input id="stock-count" type="number" min="0" step="1" value="${escapeHTML(p.stock_now ?? "")}" required><button type="submit" class="subtle-button" ${state.stockBusy || state.busy ? "disabled" : ""}>Save count</button></div><small>We’ll check the plan and refresh this view once saved.</small></form></details>` : ""}</div>
     <div class="stock-detail-content">${state.stockBusy ? `<div class="stock-progress" role="status">Checking the planning model… This can take several minutes.</div>` : ""}${row.methodology?.data_status ? `<div class="stock-data-gap"><p>${escapeHTML(row.methodology.data_status)}</p></div>` : ""}${dataForm}
       ${estimate ? `<div class="stock-recommendation">
         <b>Nightly review · about ${formatValue(estimate.storage_units)} units of storage could be freed</b>
         <p>${estimate.arrival_caps ? "Agnes found surplus it could trim from planned arrivals." : "A demand-based stock band uses less stock in the simulation."} Forecast lost units: ${formatValue(estimate.current_lost_units)} now → ${formatValue(estimate.estimated_lost_units)} estimated. ${estimate.previous_cycle_delta == null ? "" : `Against the simulated previous cycle: ${formatValue(Math.abs(estimate.previous_cycle_delta))} ${estimate.previous_cycle_delta >= 0 ? "fewer" : "more"} units held on average.`}</p>
         <p>Apply asks Agnes to ${estimate.arrival_caps ? "recheck the adjusted orders" : "solve and check the stock-band proposal"} against all active rules before showing the comparison for approval.</p>
       </div>` : ""}
-      <div class="requirements"><b>Inputs used</b><div>${requirements || "No input details available."}</div></div>
+      <details class="requirements stock-technical"><summary>Data used in this estimate</summary><div>${requirements || "No input details available."}</div></details>
       ${row.warnings?.length ? `<details class="stock-warnings"><summary>Optional data limitations (${row.warnings.length})</summary><ul>${row.warnings.map((item) => `<li>${escapeHTML(item.question)}</li>`).join("")}</ul></details>` : ""}
-      <div class="chart-heading"><div><h3>Stock over the planning horizon</h3><p>End-of-week units · forecast-based, not live inventory</p></div></div>
+      <div class="chart-heading"><div><h3>How stock changes week by week</h3><p>Forecast units left at the end of each week</p></div></div>
       ${stockChart(row)}
       ${proposal ? stockCandidateComparison(row, proposal.candidate_analysis) : ""}
-      ${stockComparison(row)}
+      ${row.comparison ? `<details class="stock-technical"><summary>Compare ordering approaches</summary>${stockComparison(row)}</details>` : ""}
       <p class="stock-method">Clearance is forecast sales divided by available units; stagnant stock is an excess-above-target proxy, not measured shelf age. Predictions use the planning snapshot and supplied forecast.</p>
-      ${row.recommendation && !missing ? `<div class="stock-recommendation"><b>Suggested direction</b><p>${escapeHTML(row.recommendation)}</p></div>` : ""}
+      ${row.recommendation && !missing ? `<details class="stock-technical"><summary>What-if replenishment scenario</summary><p>${escapeHTML(row.recommendation)}</p></details>` : ""}
       ${p.forecast_reserve_units != null && !estimate?.arrival_caps ? `<details class="chart-data"><summary>How Agnes calculated the stock band</summary>
         <p>Forecast use = ${formatValue(p.total_demand)} units ÷ ${formatValue(row.methodology?.horizon_weeks * 7)} days.
         The safety buffer starts with ${formatValue(p.forecast_reserve_units)} units for demand uncertainty plus ${formatValue(p.delay_reserve_units)} units for a two-day delivery delay, capped at 20% of shelf-life demand.
@@ -258,6 +272,19 @@ function stockDetail(row) {
   </section>`;
 }
 
+function historicalStockExample(rows) {
+  let best = null;
+  for (const row of rows) {
+    const { baseline, current } = row.simulation || {};
+    if (row.parameters?.inferred_cycle_days == null || row.methodology?.current_plan_available !== true
+      || baseline?.avg_stock == null || current?.avg_stock == null
+      || baseline.lost_units == null || current.lost_units == null || current.lost_units > baseline.lost_units) continue;
+    const difference = Math.round(baseline.avg_stock - current.avg_stock);
+    if (difference > (best?.difference || 0)) best = { row, difference };
+  }
+  return best;
+}
+
 function renderStock() {
   const insights = state.insights;
   if (!insights) return `<div class="loading">Loading product and warehouse analysis…</div>`;
@@ -267,28 +294,39 @@ function renderStock() {
   const opportunities = review?.opportunities || {};
   const warehouses = [...new Set(all.map((row) => row.warehouse.name))].sort();
   const query = state.stockSearch.trim().toLowerCase();
-  const rows = all.filter((row) => (!query || `${row.product.name} ${row.product.category || ""} ${row.warehouse.name}`.toLowerCase().includes(query))
+  const rows = all.filter((row) => matchesProduct(query, row.product.id, `${row.product.name} ${row.product.category || ""} ${row.warehouse.name}`)
     && (state.stockWarehouse === "all" || row.warehouse.name === state.stockWarehouse)
     && (state.stockStatus === "all" || (state.stockStatus === "opportunity" && Boolean(opportunities[stockKey(row)]))
+      || (state.stockStatus === "low-supply" && ["stockout", "low"].includes(row.status))
       || (state.stockStatus === "risk" ? ["stockout", "low", "excess"].includes(row.status) : row.status === state.stockStatus)));
   const selected = rows.find((row) => stockKey(row) === state.stockSelected) || rows[0];
   state.stockSelected = selected ? stockKey(selected) : null;
   const summary = insights.summary || {};
-  return `${pageHeading("Stock & usage", "Review each product by warehouse, complete missing inputs, and compare a proposed policy before approval.", `<button class="subtle-button" data-action="refresh">Refresh analysis</button>`)}
+  const opportunityCount = Object.keys(opportunities).length;
+  const historyExample = review && historicalStockExample(all);
+  return `${pageHeading("Stock & replenishment", "Review on-hand inventory, forecast demand, and replenishment timing.", `<button class="subtle-button" data-action="refresh">Refresh stock</button>`)}
     <section class="panel stock-review" aria-label="Nightly stock review">
-      <div><b>Nightly stock review</b><p>${review ? `${Object.keys(opportunities).length} possible improvements · Last checked ${escapeHTML(new Date(review.reviewed_at).toLocaleString())}` : "No review for the current plan yet."} Runs at 02:00 server time.</p></div>
+      <div><b>Inventory review</b><p>${review ? `Checked ${escapeHTML(new Date(review.reviewed_at).toLocaleString())}` : "Reviews run nightly or on demand."}</p></div>
       <button class="subtle-button" data-action="stock-review" ${state.stockReviewBusy || state.stockBusy || state.busy ? "disabled" : ""}>${state.stockReviewBusy ? "Checking…" : "Run review now"}</button>
-      ${review && !Object.keys(opportunities).length ? `<p>No verified arrival reductions or promising stock-band estimates under the current rules.</p>` : ""}
+      ${review ? `<div class="stock-review-summary">
+        <strong>${opportunityCount ? `${opportunityCount} possible ${opportunityCount === 1 ? "improvement" : "improvements"}` : "Keep the current plan for now"}</strong>
+        <p>${opportunityCount ? "The review found ways to hold less stock without increasing projected shortages. Check each candidate before applying it." : "The review did not verify a storage cut that meets your approved rules and maintains forecast availability."}</p>
+        ${summary.stockout_risk ? `<p><button type="button" class="inline-link" data-action="review-low-stock">${formatValue(summary.stockout_risk)} stock ${summary.stockout_risk === 1 ? "record" : "records"} may run low</button>. Review delivery timing.</p>` : ""}
+        ${historyExample ? `<p>Compared with a replay of its past ordering pattern, ${escapeHTML(historyExample.row.product.name)} in ${escapeHTML(historyExample.row.warehouse.name)} is projected to hold about ${formatValue(historyExample.difference)} fewer units on average with no increase in forecast shortages.</p>` : ""}
+        <details><summary>What the review compared</summary>
+          <p>Agnes checks whether smaller deliveries or a revised stock range could free space without increasing forecast shortages. It checks arrival limits against your approved rules before listing them.</p>
+          <p>When order history is available, both the current plan and the past ordering pattern are compared using the same demand forecast.</p>
+        </details>
+      </div>` : ""}
     </section>
     ${insights.has_pending_data ? `<div class="stock-data-gap"><b>Some submitted details are awaiting verification.</b><p>Complete the remaining missing inputs before those details can be applied to the plan.</p></div>` : ""}
     ${insights.plan_status === "unavailable" ? `<div class="stock-data-gap"><b>No verified plan is available.</b><p>Complete the missing source data before a candidate plan can be checked.</p></div>` : ""}
-    <div class="stock-summary" aria-label="Stock analysis summary"><span><b>${formatValue(summary.products)}</b> product / warehouse rows</span><span><b>${formatValue(summary.stockout_risk)}</b> low cover or stockout risk</span><span><b>${formatValue(summary.excess)}</b> excess stock</span><span><b>${formatValue(summary.incomplete)}</b> need data</span></div>
+    <div class="stock-summary" aria-label="Stock analysis summary"><span><b>${formatValue(summary.products)}</b> stock records</span><span><b>${formatValue(summary.stockout_risk)}</b> may run low</span><span><b>${formatValue(summary.excess)}</b> have extra stock</span><span><b>${formatValue(summary.incomplete)}</b> need a detail</span></div>
     <section class="panel stock-list"><div class="panel-head"><h2>Products &amp; warehouses</h2><small>${rows.length} of ${all.length} rows</small></div>
-      <div class="stock-toolbar"><label><span class="sr-only">Search products</span><input id="stock-search" class="search-input" type="search" value="${escapeHTML(state.stockSearch)}" placeholder="Search product or category"></label>
+      <div class="stock-toolbar"><label><span class="sr-only">Search products by name or ID</span><input id="stock-search" class="search-input" type="search" value="${escapeHTML(state.stockSearch)}" placeholder="Search name or #ID"></label>
       <label><span class="sr-only">Filter by warehouse</span><select id="stock-warehouse" class="select"><option value="all">All warehouses</option>${warehouses.map((name) => `<option value="${escapeHTML(name)}" ${state.stockWarehouse === name ? "selected" : ""}>${escapeHTML(name)}</option>`).join("")}</select></label>
-      <label><span class="sr-only">Filter by status</span><select id="stock-status" class="select"><option value="all" ${state.stockStatus === "all" ? "selected" : ""}>All statuses</option><option value="opportunity" ${state.stockStatus === "opportunity" ? "selected" : ""}>Improvement possible</option><option value="risk" ${state.stockStatus === "risk" ? "selected" : ""}>Needs attention</option><option value="incomplete" ${state.stockStatus === "incomplete" ? "selected" : ""}>Needs data</option><option value="healthy" ${state.stockStatus === "healthy" ? "selected" : ""}>On track</option></select></label></div>
-      <p class="stock-table-hint">Scroll the table sideways for more measures and rules.</p>
-      <div class="table-wrap stock-table-wrap"><table class="data-table stock-table"><thead><tr><th>Product / warehouse</th><th>On hand</th><th>Use / day</th><th>Cover</th><th>Order by*</th><th>Predicted arrival</th><th>Current stock rule</th><th>Status</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>
+      <label><span class="sr-only">Filter by status</span><select id="stock-status" class="select"><option value="all" ${state.stockStatus === "all" ? "selected" : ""}>All statuses</option><option value="opportunity" ${state.stockStatus === "opportunity" ? "selected" : ""}>Improvement possible</option><option value="low-supply" ${state.stockStatus === "low-supply" ? "selected" : ""}>Low supply or stockout risk</option><option value="risk" ${state.stockStatus === "risk" ? "selected" : ""}>Needs attention</option><option value="incomplete" ${state.stockStatus === "incomplete" ? "selected" : ""}>Needs data</option><option value="healthy" ${state.stockStatus === "healthy" ? "selected" : ""}>On track</option></select></label></div>
+      <div class="table-wrap stock-table-wrap"><table class="data-table stock-table"><thead><tr><th>Product</th><th>On hand</th><th>Forecast demand / day</th><th>Days of supply</th><th>Order by</th><th>Next step</th></tr></thead><tbody>
       ${rows.map((row) => {
         const p = row.parameters || {};
         const key = stockKey(row);
@@ -305,22 +343,21 @@ function renderStock() {
               <button class="subtle-button" data-stock-select="${key}">Improvement possible</button>
               <button class="primary-button" data-stock-apply="${key}" aria-label="Apply opportunity for ${escapeHTML(row.product.name)} in ${escapeHTML(row.warehouse.name)}" ${disabled ? "disabled" : ""}>Apply</button>
               <small>${estimateSpace(opportunity)}</small>
-            </div>` : `<span class="stock-no-opportunity">—</span>`;
+            </div>` : ["low", "stockout", "excess"].includes(row.status)
+              ? `<button type="button" class="subtle-button" data-stock-select="${key}">${row.status === "excess" ? "Review excess stock" : "Check delivery timing"}</button>`
+              : `<span class="stock-no-opportunity">${review ? "Keep current plan" : "Awaiting review"}</span>`;
         return `<tr class="${selected && stockKey(selected) === key ? "is-selected" : ""}">
-          <td><button class="stock-product" data-stock-select="${key}"><b>${escapeHTML(row.product.name)}</b><small>${escapeHTML(row.warehouse.name)} · ${escapeHTML(row.product.category || "Uncategorized")} · ${stockStatus(row.status)}</small></button></td>
+          <td><button class="stock-product" data-stock-select="${key}"><b>${escapeHTML(row.product.name)} <span class="product-id">#${escapeHTML(row.product.id)}</span></b><small>${escapeHTML(row.warehouse.name)} · ${escapeHTML(row.product.category || "Uncategorized")} · ${stockStatus(row.status)}</small><small class="stock-mobile-pace">${rackPace(p)}${p.cover_days == null ? "" : ` · ${formatValue(p.cover_days, " days of supply")}`}</small></button></td>
           <td>${stockMissing ? "Missing" : formatValue(p.stock_now)}</td>
-          <td>${forecastMissing ? "Missing" : formatValue(p.daily_use)}</td>
+          <td>${forecastMissing ? "Missing" : rackPace(p)}</td>
           <td>${stockMissing || forecastMissing ? "—" : formatValue(p.cover_days, " d")}</td>
           <td>${escapeHTML(orderDeadline(p))}</td>
-          <td>${escapeHTML(p.next_arrival_date || "—")}</td>
-          <td class="stock-rule-cell">${escapeHTML((row.active_rule_names || []).join(", ") || "Base plan")}</td>
-          <td><span class="stock-status ${escapeHTML(row.status)}">${stockStatus(row.status)}</span></td>
           <td>${rowActions}</td>
         </tr>`;
-      }).join("") || `<tr><td colspan="9" class="stock-empty">No products match these filters. Try another search or warehouse.</td></tr>`}
+      }).join("") || `<tr><td colspan="6" class="stock-empty">No products match these filters. Try another search or warehouse.</td></tr>`}
       </tbody></table></div></section>
     ${selected ? stockDetail(selected) : `<div class="empty-state"><b>No product data available</b>Load products and forecasts to begin.</div>`}
-    <p class="stock-disclaimer">*Order deadlines include a two-day delivery buffer. Stock is a planning snapshot; usage, dates and capacity are estimates. Rules take effect after approval.</p>`;
+    <p class="stock-disclaimer">Daily demand is forecast, not live rack readings. Days of supply equals on-hand units divided by average daily demand. Order dates allow two extra days for delivery delays.</p>`;
 }
 
 function renderCockpit() {
@@ -335,15 +372,17 @@ function renderCockpit() {
   }).join("");
   const missing = overview.suppliers_missing_country || [];
   const countryValues = (overview.supplier_countries || []).map((item) => item.country || "Not recorded").join(", ");
-  const bonuses = overview.bonus_assets || {};
+  const month = overview.next_month_cost;
   return `
-    ${pageHeading("Planning cockpit", "A view of the supplied challenge data, the base plan, and the rule-learning workflow Agnes is expected to support.", `<button class="subtle-button" data-action="refresh">Refresh data</button>`)}
-    <div class="scope-banner"><span class="scope-marker"></span><div><strong>Core challenge:</strong> a planner gives Agnes a rule in chat or a document. Agnes should represent it as rule data, check it, propose it for approval, then apply it to the plan. Finding new rules from past changes or outside signals is optional bonus work.</div></div>
-    <div class="section-title">Base plan <span class="secondary">13-week horizon · supplied SQLite snapshot</span></div>
+    ${pageHeading("Planning cockpit", "See what the current purchasing plan is expected to cost.", `<button class="subtle-button" data-action="refresh">Refresh data</button>`)}
+    <section class="panel month-cost"><div class="panel-head"><h2>Next month’s projected cost${month ? ` · ${escapeHTML(month.month)}` : ""}</h2></div>
+      <div class="panel-body">${month?.total != null ? `<strong>${money.format(month.total)}</strong><p>Purchases ${money.format(month.purchase)} · Ordering ${money.format(month.order_fees)} · Storage ${money.format(month.storage)} · Shortages ${money.format(month.shortage)}</p><small>Forecast-based estimate for ${month.weeks} covered weeks, counted by week start. Shortage costs are estimated losses, not cash spending.</small>` : "<p>The available plan does not cover next month.</p>"}</div>
+    </section>
+    <div class="section-title">Current plan <span class="secondary">Planning horizon</span></div>
     <div class="metric-grid">
-      ${metric("Estimated total plan cost", money.format(plan.cost || 0), "Calculated from base plan using the supplied checker")}
-      ${metric("New order lines", number.format(plan.order_lines || 0), "Base CP-SAT plan")}
-      ${metric("Forecast units lost", number.format(plan.lost_sales_units || 0), plan.basic_constraints_valid ? "Base constraints pass" : `${plan.basic_violation_count || 0} base violations`, plan.basic_constraints_valid ? "good" : "")}
+      ${metric("Estimated total plan cost", money.format(plan.cost || 0), "Across all covered weeks")}
+      ${metric("Planned order lines", number.format(plan.order_lines || 0), "Across all covered weeks")}
+      ${metric("Demand we may not cover", number.format(plan.lost_sales_units || 0), "Forecast units")}
       ${metric("Custom rules active", number.format(overview.application?.active_rule_count || 0), "Agnes proposes changes; approval activates them")}
     </div>
     <div class="cockpit-grid">
@@ -352,26 +391,9 @@ function renderCockpit() {
         <div class="integrity-row"><b>Suppliers missing country</b><span class="${missing.length ? "warning" : ""}">${missing.length ? missing.map((item) => escapeHTML(item.name)).join(", ") : "None found"}</span></div>
         <div class="integrity-row"><b>Country values as stored</b><span>${escapeHTML(countryValues || "No values")}</span></div>
         <div class="integrity-row"><b>Starting stock</b><span>${number.format(overview.stock_units || 0)} units across ${dataCount("Stock")} rows</span></div>
-        <div class="integrity-row"><b>Live operations feed</b><span>Not included in this kit</span></div>
       </div></section>
     </div>
-    <div class="cockpit-grid">
-      <section class="panel"><div class="panel-head"><h2>What happens when a planner teaches Agnes?</h2><small>Core challenge flow</small></div><div class="workflow">
-        ${[["1", "Interpret", "Text or file to typed rule data"], ["2", "Check", "Resolve IDs, values, conflicts, gaps"], ["3", "Propose", "Explain the exact rule; wait"], ["4", "Approve", "Planner authorizes this version"], ["5", "Re-plan", "CP-SAT applies and checker verifies"]].map(([n, title, copy]) => `<div class="workflow-step"><span class="workflow-node">${n}</span><b>${title}</b><small>${copy}</small></div>`).join("")}
-      </div></section>
-      <section class="panel"><div class="panel-head"><h2>Supplied dataset</h2><button class="inline-link" data-view="data">Explore</button></div><div class="panel-body integrity-list">
-        <div class="integrity-row"><b>Products / categories</b><span>${dataCount("Product")} / ${(overview.product_categories || []).length}</span></div>
-        <div class="integrity-row"><b>Suppliers / offers</b><span>${dataCount("Supplier")} / ${dataCount("Supplier_Product")}</span></div>
-        <div class="integrity-row"><b>Forecast / order history</b><span>${number.format(dataCount("Forecast"))} / ${number.format(dataCount("Purchase_Order"))}</span></div>
-        <div class="integrity-row"><b>Database access</b><span>Local SQLite, not a supply-chain API</span></div>
-      </div></section>
-    </div>
-    <div class="section-title">Optional signal-discovery inputs <span class="secondary">Available in the kit; not connected to the core service</span></div>
-    <div class="signal-grid">
-      <div class="signal-card"><span class="signal-state">Bonus A · planner history</span><h3>Past plan suggestions and changes</h3><span class="signal-count">${number.format(bonuses.planner_change_rows || 0)}<small>logged changes</small></span><p>Could be analyzed for repeated behavior and candidate rules. A discovered pattern still needs evidence and planner approval.</p></div>
-      <div class="signal-card"><span class="signal-state">Bonus B · external signal</span><h3>News and supplier replies</h3><span class="signal-count">${number.format(bonuses.news_items || 0)}<small>news · ${number.format(bonuses.supplier_replies || 0)} replies</small></span><p>Could extract a temporary supplier constraint from a signal and prepared reply, then propose it for approval.</p></div>
-    </div>
-    <p class="footer-note">All names and values are synthetic challenge data. The current backend calculates a base plan; it does not yet learn custom rules. Use the Data and Evaluation cases views to inspect inputs.</p>`;
+`;
 }
 
 function renderData() {
@@ -444,83 +466,276 @@ function renderImpact(impact) {
   return `<div class="impact-grid"><div class="impact-item"><small>Current approved cost</small><b>${impact.before?.cost == null ? "—" : money.format(impact.before.cost)}</b></div><div class="impact-item"><small>Scenario cost</small><b>${impact.after?.cost == null ? "—" : money.format(impact.after.cost)}</b></div><div class="impact-item"><small>Cost change</small><b>${formatDelta(costDelta, (value) => money.format(value))}</b></div><div class="impact-item"><small>Lost-sales change</small><b>${formatDelta(salesDelta, (value) => `${number.format(value)} units`)}</b></div><div class="impact-item"><small>Order-line change</small><b>${formatDelta(impact.order_line_delta, number.format)}</b></div></div>`;
 }
 
+function productPolicies(row, offers) {
+  const includes = (scope, key, id) => (!scope[key]?.length || scope[key].includes(id))
+    && !scope[`exclude_${key}`]?.includes(id);
+  return state.rules.flatMap((rule) => {
+    const constraints = (rule.constraints || []).filter(({ scope = {} }) =>
+      includes(scope, "product_ids", row.product.id) && includes(scope, "warehouse_ids", row.warehouse.id)
+      && ((!scope.supplier_ids?.length && !scope.exclude_supplier_ids?.length)
+        || offers.some((offer) => includes(scope, "supplier_ids", offer.SupplierId))));
+    const changes = (rule.data_changes || []).filter((change) =>
+      (change.product_id == null || change.product_id === row.product.id)
+      && (change.warehouse_id == null || change.warehouse_id === row.warehouse.id));
+    return constraints.length || changes.length ? [{ rule, constraints, changes }] : [];
+  });
+}
+
 function renderRules() {
-  const active = state.rules || [];
-  const items = active.length ? active.map((rule, index) => `<details class="active-rule"><summary><span><b>${escapeHTML(rule.name || rule.type || `Rule ${index + 1}`)}</b><small>${escapeHTML(rule.description || "")}</small></span><span class="type-pill">ACTIVE</span></summary>${renderReviewDetails({ rule })}</details>`).join("") : `<div class="empty-state"><b>No custom rules are active</b>Send Agnes a policy or planning instruction. It will show its evidence and plan impact before you approve.</div>`;
-  const audit = (state.audit || []).slice().reverse().map((entry) => `<div class="list-row"><div class="list-main"><b>${escapeHTML(entry.event)} · ${escapeHTML(entry.rule_name || entry.rule_id || "rule")}</b><small>${escapeHTML(entry.actor || "Actor unavailable")}</small>${entry.request_text ? `<small>${escapeHTML(entry.request_text)}</small>` : ""}</div><span class="type-pill">${escapeHTML(entry.operation || "recorded")}</span></div>`).join("") || `<div class="empty-state compact-empty">No rule actions recorded in this session.</div>`;
-  return `
-    ${pageHeading("Rules & policies", "Business rules are policy supplied by a planner or extracted from an attached document. The database is context for checking a rule, not a source of policy by itself.")}
-    <div class="two-column">
-      <section class="panel"><div class="panel-head"><h2>Active rulebook</h2><span class="type-pill">${active.length} ACTIVE</span></div><div class="list-stack">${items}</div></section>
-      <section class="panel"><div class="panel-head"><h2>Rule lifecycle</h2><small>What the challenge expects</small></div><div class="panel-body">
-        <div class="integrity-list">
-          <div class="integrity-row"><b>Source</b><span>Planner message or policy file</span></div>
-          <div class="integrity-row"><b>Representation</b><span>Typed rule data, not generated code</span></div>
-          <div class="integrity-row"><b>Conflict</b><span>Ask; never silently overwrite</span></div>
-          <div class="integrity-row"><b>Replacement</b><span>Only when the planner explicitly says so</span></div>
-          <div class="integrity-row"><b>Activation</b><span>Only after explicit approval</span></div>
-          <div class="integrity-row"><b>Authority</b><span>Planner assumed; role checks are not in the interface</span></div>
-          <div class="integrity-row"><b>Plan</b><span>Lowest cost while obeying active rules</span></div>
-        </div>
-      </div></section>
-    </div>
-    <section class="panel" style="margin-top:11px"><div class="panel-head"><h2>Session rule activity</h2><small>Approval identity is unverified by this challenge interface</small></div><div class="list-stack">${audit}</div></section>
-    <div class="section-title">Distinguish these three things</div>
-    <div class="signal-grid">
-      <div class="signal-card"><span class="signal-state">Planner policy</span><h3>What should happen?</h3><p>“Keep 30 days of safety stock for drinks.” The user or authoritative document supplies this rule in the core challenge.</p></div>
-      <div class="signal-card"><span class="signal-state">Data / rule validation</span><h3>Can this rule be applied?</h3><p>Resolve products and values, identify missing data, find conflicts, and determine whether the planner can satisfy the rule.</p></div>
-      <div class="signal-card"><span class="signal-state">Monitor trigger</span><h3>When should Agnes investigate?</h3><p>“Flag when stock is 8% below plan.” This is a separate monitoring policy and needs incoming operations data.</p></div>
-      <div class="signal-card"><span class="signal-state">Rule discovery · bonus</span><h3>Could a new policy be inferred?</h3><p>Analyze historical planner changes or external signals, show evidence, draft a candidate, and ask an authorized person to approve it.</p></div>
-    </div>`;
+  const heading = pageHeading("Rules & policies", "Choose a product to see the rules at each warehouse.");
+  if (!state.insights || !state.ruleCatalog) return `${heading}<p class="loading">Loading product rules…</p>`;
+  if (state.insights.error || state.ruleCatalog.error) return `${heading}<p class="error-panel">Product rules couldn’t load. <button class="subtle-button" data-action="refresh">Try again</button></p>`;
+  const products = new Map();
+  for (const row of state.insights.products) {
+    if (!products.has(row.product.id)) products.set(row.product.id, []);
+    products.get(row.product.id).push(row);
+  }
+  const labels = {
+    end_stock_min: "Keep at least", start_stock_max_on_arrival: "Maximum stock when an order arrives:",
+    order_line_max: "Maximum per order line:", aggregate_order_limit: "Total order limit:", order_multiple: "Order in multiples of",
+  };
+  const supplierNames = (ids) => (ids || []).map((id) => state.ruleCatalog.suppliers[id] || `Supplier ${id}`).join(", ");
+  const timing = (weeks) => weeks?.length ? ` · weeks ${weeks.join(", ")}` : "";
+  const items = [...products.values()].sort((a, b) => a[0].product.name.localeCompare(b[0].product.name)).map((rows) => {
+    const { id, name, category } = rows[0].product;
+    const offers = state.ruleCatalog.offers.filter((offer) => offer.ProductId === id);
+    const locations = rows.map((row) => ({ row, policies: productPolicies(row, offers) }));
+    const count = new Set(locations.flatMap(({ policies }) => policies.map(({ rule }) => rule.id))).size;
+    return `<details class="product-policy" data-product-id="${escapeHTML(id)}" data-rule-search="${escapeHTML(`${name} ${category || ""} ${rows.map((row) => row.warehouse.name).join(" ")}`)}">
+      <summary><span><b>${escapeHTML(name)} <span class="product-id">#${escapeHTML(id)}</span></b><small>${escapeHTML(category || "")}</small></span><small>${count ? `${count} approved ${count === 1 ? "rule" : "rules"}` : "Standard rules"}</small></summary>
+      ${locations.map(({ row, policies }) => `<section class="product-policy-location">
+        <h3>${escapeHTML(row.warehouse.name)}</h3>
+        ${policies.length ? `<ul>${policies.map(({ rule, constraints, changes }) => `<li><b>${escapeHTML(rule.name || rule.id)}</b>
+          <ul>${constraints.map((item) => {
+            const scope = item.scope || {};
+            const suppliers = supplierNames(scope.supplier_ids);
+            const excluded = supplierNames(scope.exclude_supplier_ids);
+            const unit = item.kind === "aggregate_order_limit" ? ({ orders: "orders", spend: "euros" }[item.measure] || item.unit) : item.unit;
+            const comparison = item.kind === "aggregate_order_limit" ? (item.operator === ">=" ? "at least " : "at most ") : "";
+            if (item.kind === "order_line_max" && item.value === 0) {
+              return `<li>No orders${suppliers ? ` from ${escapeHTML(suppliers)}` : ""}${excluded ? ` · except ${escapeHTML(excluded)}` : ""}${escapeHTML(timing(scope.weeks))}${item.exception_stock_below_days != null ? ` · unless stock falls below ${escapeHTML(item.exception_stock_below_days)} days` : ""}</li>`;
+            }
+            return `<li>${labels[item.kind] || "Order rule:"} ${comparison}${escapeHTML(item.value)} ${escapeHTML(unit || "units")}${item.kind === "aggregate_order_limit" ? " across all matching orders" : ""}${escapeHTML(timing(scope.weeks))}${suppliers ? ` · ${escapeHTML(suppliers)}` : ""}${excluded ? ` · except ${escapeHTML(excluded)}` : ""}${item.exception_stock_below_days != null ? ` · exception below ${escapeHTML(item.exception_stock_below_days)} days of stock` : ""}</li>`;
+          }).join("")}${changes.map((change) => `<li>${escapeHTML(change.kind.replaceAll("_", " "))} · ${escapeHTML((change.operation || "set").replaceAll("_", " "))} ${escapeHTML(change.value)} ${escapeHTML(change.unit || "")}${change.supplier_id != null ? ` · ${escapeHTML(supplierNames([change.supplier_id]))}` : ""}${escapeHTML(timing(change.weeks))}</li>`).join("")}</ul>
+          ${renderReviewDetails({ rule })}</li>`).join("")}</ul>` : `<p>Standard planning rules apply here.${row.parameters?.supplier ? ` Reference supplier: ${escapeHTML(row.parameters.supplier)}${row.parameters.minimum_order_quantity > 0 ? ` · minimum order ${formatValue(row.parameters.minimum_order_quantity, " units")}` : ""}${row.parameters.lead_time_weeks != null ? ` · ${formatValue(row.parameters.lead_time_weeks, " weeks")} to deliver` : ""}.` : ""}</p>`}
+      </section>`).join("")}
+    </details>`;
+  }).join("");
+  const audit = state.audit.slice().reverse().map((entry) => `<li>${escapeHTML(entry.event)} · ${escapeHTML(entry.rule_name || entry.rule_id || "Rule")}</li>`).join("");
+  return `${heading}
+    <details class="panel policy-defaults"><summary>Standard rules for every product</summary>
+      <p>Order from available suppliers, allow their delivery time, meet their minimum order size, and keep stock within warehouse capacity. Approved rules add requirements where needed.</p>
+    </details>
+    <section class="panel policy-list" aria-label="Product rules">
+      <div class="policy-toolbar"><label for="rule-product-search">Find a product</label><input type="search" id="rule-product-search" class="search-input" placeholder="Search name or #ID"></div>
+      <p id="rule-empty" class="empty-state" ${items ? "hidden" : ""}>No products match your search.</p>
+      ${items}
+    </section>
+    ${audit ? `<details class="panel policy-defaults"><summary>Rule history</summary><ul>${audit}</ul></details>` : ""}`;
 }
 
 function renderDocuments() {
   const docs = state.documents || [];
-  const casesFiles = [...new Set((state.cases || []).flatMap((item) => item.files || []))];
   const rows = docs.map((doc) => {
     const ext = (doc.extension || "FILE").replace(".", "").toUpperCase();
     return `<div class="document-row"><span class="document-symbol">${escapeHTML(ext.slice(0,4))}</span><div class="list-main"><b>${escapeHTML(doc.name)}</b><small>${number.format(doc.bytes)} bytes · available as a challenge example</small></div><span class="type-pill">LOCAL</span></div>`;
   }).join("");
   return `
-    ${pageHeading("Documents", "The challenge sends file contents to Agnes through the message interface. The AI should extract the relevant clause, retain its source, then check it against the structured data.")}
+    ${pageHeading("Documents", "Add notes, supplier agreements, schedules, or policies to a conversation.", `<button class="primary-button" data-action="attach">Add notes or files</button>`)}
     <div class="two-column">
       <section class="panel"><div class="panel-head"><h2>Example documents</h2><small>${docs.length} supplied files</small></div><div class="panel-body list-stack">${rows || `<div class="empty-state">No example documents found.</div>`}</div></section>
-      <section class="panel"><div class="panel-head"><h2>Document workflow</h2></div><div class="panel-body explanation"><ol><li>Read the uploaded PDF, email, text, or CSV.</li><li>Extract the policy statement and cite its file and location.</li><li>Compare it with current rules and relevant database fields.</li><li>Ask if it is ambiguous or conflicts; report missing data.</li><li>Propose a new or replacement rule and wait for approval.</li></ol><p>The core challenge handles documents as a way rules are supplied. Continuously discovering unseen files is a product extension; this kit gives example files through its test cases.</p></div></section>
-    </div>
-    <section class="panel" style="margin-top:11px"><div class="panel-head"><h2>Referenced by example cases</h2><small>${casesFiles.length} distinct file names</small></div><div class="panel-body explanation">${casesFiles.map(escapeHTML).join(" · ") || "Example cases currently provide no files."}</div></section>`;
+      <section class="panel"><div class="panel-head"><h2>What happens next</h2></div><div class="panel-body explanation"><p>Agnes reads your attachment, checks the relevant clause against the current plan, and shows the original wording alongside any proposed change.</p></div></section>
+    </div>`;
 }
 
-function renderCases() {
-  const cases = state.cases || [];
-  const rows = cases.map((item) => `<div class="list-row"><div class="list-main"><b>${escapeHTML(item.id)} · ${escapeHTML(item.title)}</b><small>Level ${escapeHTML(item.level)} · ${item.turn_count} turn${item.turn_count === 1 ? "" : "s"}${item.files?.length ? ` · ${item.files.length} file reference${item.files.length === 1 ? "" : "s"}` : ""}</small><small class="case-prompt">${escapeHTML(item.first_message)}</small></div><button class="subtle-button" data-use-message="${escapeHTML(item.first_message)}">Load prompt</button></div>`).join("");
-  return `
-    ${pageHeading("Evaluation cases", "These are the supplied conversations used to check whether Agnes interprets, validates, and applies rules correctly.", `<button class="subtle-button" data-action="refresh">Refresh cases</button>`)}
-    <div class="scope-banner"><span class="scope-marker"></span><div><strong>Important:</strong> these cases are example inputs and expected behaviors, not an interface for discovering policies. The final test uses unseen wording and cases. This view does not run the scorer.</div></div>
-    <section class="panel" style="margin-top:12px"><div class="panel-head"><h2>Starter evaluation set</h2><small>${cases.length} cases · levels 1–5</small></div><div class="list-stack">${rows || `<div class="empty-state">No cases found.</div>`}</div></section>
-    <p class="footer-note">Load prompt places the first example message into the Agnes composer. Send it to see the typed proposal, evidence, and plan impact before approval.</p>`;
+function renderConnectors() {
+  const data = state.inventory;
+  return `${pageHeading("Connectors", "Bring in stock counts from a spreadsheet or an inventory system.")}
+    <section class="panel operations-panel"><h2>Upload inventory counts</h2>
+      <p>${data?.received_at ? `Latest snapshot: ${escapeHTML(new Date(data.received_at).toLocaleString())}` : "No inventory snapshot received yet."}</p>
+      <form id="inventory-import"><label for="inventory-csv">Inventory CSV</label><input id="inventory-csv" type="file" accept=".csv,text/csv" required><button type="submit" class="primary-button">Import counts</button></form>
+      <p>Columns: <code>product_id, warehouse_id, on_hand, reorder_at</code>. The reorder threshold is optional.</p>
+      <a class="inline-link" download="inventory-template.csv" href="data:text/csv,product_id%2Cwarehouse_id%2Con_hand%2Creorder_at%0A">Download template</a>
+    </section>
+    <details class="panel operations-panel"><summary>Connect an inventory system by API</summary>
+      <p>${data?.api_configured ? "API access is enabled." : "API access is off. Set INVENTORY_CONNECTOR_TOKEN on the server and restart to enable it."}</p>
+      <p>Send a JSON snapshot to <code>POST /connectors/feed</code> with a bearer token. Read released requests from <code>GET /connectors/orders</code>.</p>
+    </details>`;
+}
+
+function signalChart(weeks, orders) {
+  const points = weeks.map(({ week, demand, current_arrivals, current_ending }) => ({
+    week, demand, arrivals: current_arrivals, ending: current_ending,
+    ordered: orders.reduce((sum, order) => sum + (order.OrderWeek === week ? order.Quantity : 0), 0),
+  }));
+  const max = Math.max(1, ...points.flatMap(({ demand, ordered, arrivals, ending }) => [demand || 0, ordered, arrivals || 0, ending || 0]));
+  const step = 688 / points.length;
+  const x = (i) => 65 + (i + 0.5) * step;
+  const y = (value) => 188 - 154 * value / max;
+  const line = (key, style) => points.every((point) => point[key] != null)
+    ? `<polyline class="${style}" points="${points.map((point, i) => `${x(i)},${y(point[key])}`).join(" ")}"/>` : "";
+  const demandLine = line("demand", "signal-demand");
+  const stockLine = line("ending", "signal-stock");
+  const arrivals = points.some((point) => point.arrivals != null);
+  return `<div class="stock-legend"><span><i class="signal-legend-orders"></i>Orders placed</span>${arrivals ? `<span><i class="signal-legend-receipts"></i>Expected receipts</span>` : ""}${demandLine ? `<span><i class="signal-legend-demand"></i>Demand forecast</span>` : ""}${stockLine ? `<span><i class="signal-legend-stock"></i>End-of-week stock</span>` : ""}</div>
+    <div class="signal-plot"><svg class="stock-chart signal-chart" viewBox="0 0 770 221" role="img" aria-label="Orders, receipts, forecast demand and projected stock by week">
+      ${[0, 0.5, 1].map((tick) => `<line class="chart-gridline" x1="65" x2="753" y1="${y(max * tick)}" y2="${y(max * tick)}"/><text x="57" y="${y(max * tick) + 4}" text-anchor="end">${formatValue(Math.round(max * tick))}</text>`).join("")}
+      ${points.map((point, i) => `<rect x="${x(i) - step / 3}" y="${y(point.ordered)}" width="${step / 3}" height="${188 - y(point.ordered)}" class="signal-order"><title>Week ${point.week}: ${formatValue(point.ordered)} units ordered</title></rect>${point.arrivals != null ? `<rect x="${x(i)}" y="${y(point.arrivals)}" width="${step / 3}" height="${188 - y(point.arrivals)}" class="signal-receipt"><title>Week ${point.week}: ${formatValue(point.arrivals)} units received</title></rect>` : ""}<text x="${x(i)}" y="210" text-anchor="middle">W${point.week}</text>`).join("")}${demandLine}${stockLine}
+    </svg></div>`;
+}
+
+function renderScheduleAdvice(advice) {
+  if (!advice?.options.length) return "";
+  return `<div class="reply-table-wrap"><table class="reply-table"><thead><tr><th scope="col">Order in</th><th scope="col">Receiving workload</th><th scope="col">Availability and rules</th></tr></thead>
+    <tbody>${advice.options.map((option) => `<tr><th scope="row">Week ${formatValue(option.week)}${option.week === advice.selected_week ? " · Selected" : option.week === advice.recommended_week ? " · Recommended" : ""}</th>
+      <td>${option.receiving?.map((receipt) => `${escapeHTML(receipt.warehouse)}, week ${formatValue(receipt.week)}: ${formatValue(receipt.already_scheduled)} already due + ${formatValue(receipt.added)} moved`).join("<br>") || "—"}</td>
+      <td>${escapeHTML(option.reason)}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 function renderSignals() {
-  const bonus = state.overview?.bonus_assets || {};
-  return `
-    ${pageHeading("Signal discovery", "Optional work beyond the core challenge: infer candidate policies from observed planner behavior or outside operational signals.")}
-    <div class="scope-banner"><span class="scope-marker"></span><div><strong>Not active in the current app.</strong> The kit includes signal data, but the service does not yet process it. Candidate rules must remain proposals and require approval.</div></div>
-    <div class="signal-grid" style="margin-top:12px">
-      <section class="signal-card"><span class="signal-state">Bonus A · historical behavior</span><h3>Find rules nobody wrote down</h3><span class="signal-count">${number.format(bonus.planner_change_rows || 0)}<small>history rows</small></span><p>Compare the plan suggestions with planner edits. Find recurring patterns, quantify how often they occur, identify exceptions, and draft a candidate rule with the supporting examples.</p><div class="type-pill">Requires evidence + approval</div></section>
-      <section class="signal-card"><span class="signal-state">Bonus B · external event</span><h3>From a signal to a temporary constraint</h3><span class="signal-count">${number.format(bonus.news_items || 0)}<small>news items · ${number.format(bonus.supplier_replies || 0)} supplier replies</small></span><p>Connect an event to affected products/suppliers, read prepared supplier replies, extract limits, and offer a scoped rule for review. The challenge says inquiries are drafts, not sent.</p><div class="type-pill">Prepared offline inputs</div></section>
-    </div>
-    <section class="panel" style="margin-top:12px"><div class="panel-head"><h2>Safe discovery loop</h2><small>Do not turn correlation into policy automatically</small></div><div class="workflow">
-      ${[["1", "Observe", "New file, history edit, or signal"], ["2", "Compare", "Find a repeatable, scoped deviation"], ["3", "Explain", "Show evidence and alternatives"], ["4", "Simulate", "Check rule conflicts, feasibility, cost"], ["5", "Approve", "Authorized planner accepts or edits"]].map(([n, title, copy]) => `<div class="workflow-step"><span class="workflow-node">${n}</span><b>${title}</b><small>${copy}</small></div>`).join("")}
-    </div></section>`;
+  const heading = pageHeading("Signal discovery", "Compare forecast demand and planned purchase orders by product and destination warehouse.", `<button class="subtle-button" data-action="refresh">Refresh plan</button>`);
+  const rows = state.insights?.products || [];
+  if (!rows.length) return `${heading}<p>No product plan available.</p>`;
+  const products = [...new Map(rows.map((row) => [row.product.id, row.product])).values()]
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const product = products.find((item) => item.id === state.signalProduct) || products[0];
+  const locations = rows.filter((row) => row.product.id === product.id);
+  const row = locations.find((item) => item.warehouse.id === state.signalWarehouse) || locations[0];
+  const reading = state.inventory?.signals?.find((item) => item.product_id === product.id && item.warehouse_id === row.warehouse.id);
+  const series = row.simulation?.series || [];
+  const orders = (state.plannedOrders || []).filter((order) => order.ProductId === product.id && order.WarehouseId === row.warehouse.id);
+  const weeks = series.length ? series : (state.overview?.weekly_demand || []).map(({ week }) => ({ week, demand: null }));
+  const planAvailable = Array.isArray(state.plannedOrders) && state.insights?.plan_status !== "unavailable";
+  const preview = state.replenishment;
+  const candidate = preview?.product_id === product.id && preview?.warehouse_id === row.warehouse.id ? preview : null;
+  const orderWeeks = [...new Set(orders.map((order) => order.OrderWeek))].sort((a, b) => a - b);
+  const candidateWeeks = [...new Set((candidate?.orders || []).map((order) => order.OrderWeek))].sort((a, b) => a - b);
+  const currentRules = state.ruleCatalog?.offers ? productPolicies(row, state.ruleCatalog.offers.filter((offer) => offer.ProductId === product.id)) : [];
+  return `${heading}
+    <section class="panel operations-panel">
+      <div class="signal-filters"><label for="signal-product">Product</label><select id="signal-product">${products.map((item) => `<option value="${item.id}" ${item.id === product.id ? "selected" : ""}>${escapeHTML(item.name)} · #${item.id}</option>`).join("")}</select>
+      <label for="signal-warehouse">Destination</label><select id="signal-warehouse">${locations.map(({ warehouse }) => `<option value="${warehouse.id}" ${warehouse.id === row.warehouse.id ? "selected" : ""}>${escapeHTML(warehouse.name)}</option>`).join("")}</select></div>
+      <h2>${escapeHTML(product.name)} <span class="product-id">#${product.id}</span> · ${escapeHTML(row.warehouse.name)}</h2>
+      <p>${row.parameters.daily_use == null ? "Demand forecast unavailable." : `${formatValue(row.parameters.daily_use, " units/day")} average forecast demand.`}
+      ${reading ? ` Latest connected count: ${formatValue(reading.on_hand, " units")}${reading.previous_on_hand != null ? `, previously ${formatValue(reading.previous_on_hand)}` : ""}.` : " No connected inventory readings for this location."}</p>
+      <p><b>Current order weeks:</b> ${orderWeeks.length ? escapeHTML(orderWeeks.join(", ")) : "None scheduled"} · <b>Recorded shelf life:</b> ${row.parameters.shelf_life_days > 0 ? formatValue(row.parameters.shelf_life_days, " days") : "Not recorded"}</p>
+      <p><b>Rules in this plan:</b> ${currentRules.length ? currentRules.map(({rule}) => escapeHTML(rule.name || rule.id)).join(" · ") : "Standard supplier and warehouse rules"}.</p>
+      ${planAvailable && weeks.length ? signalChart(weeks, orders) : "<p>No verified order plan available for this chart.</p>"}
+      <h3>Where orders are going</h3>
+      ${orders.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Order week</th><th>Supplier</th><th>Destination</th><th>Units</th></tr></thead><tbody>${orders.slice().sort((a, b) => a.OrderWeek - b.OrderWeek).map((order) => `<tr><td>Week ${order.OrderWeek}</td><td>${escapeHTML(state.ruleCatalog?.suppliers?.[order.SupplierId] || `Supplier #${order.SupplierId}`)}</td><td>${escapeHTML(row.warehouse.name)}</td><td>${formatValue(order.Quantity)}</td></tr>`).join("")}</tbody></table></div>` : "<p>No planned purchases for this product at this location.</p>"}
+      <p>Expected receipts include open deliveries and arrivals from planned orders. End-of-week stock reflects projected demand and receipts.</p>
+      <details class="stock-technical" ${candidate ? "open" : ""}><summary>Test a replenishment rule</summary>
+        <form id="signal-replenishment" data-product="${product.id}" data-warehouse="${row.warehouse.id}">
+          <p>Review stock weekly and order only when needed. A tighter cap tests smaller replenishments instead of stocking up for the full horizon.</p>
+          <label for="signal-skip-week">Do not place orders in week <small>Optional</small></label>
+          <input id="signal-skip-week" name="skip_week" type="number" min="1" max="${weeks.length || 13}" step="1" placeholder="e.g. 2">
+          <label for="signal-preferred-week">Preferred replacement week <small>Optional; immediately before or after the skipped week</small></label>
+          <input id="signal-preferred-week" name="preferred_week" type="number" min="1" max="${weeks.length || 13}" step="1" placeholder="Leave blank for Agnes to recommend">
+          <label for="signal-cover-days">Maximum days of supply after delivery <small>Optional</small></label>
+          <input id="signal-cover-days" name="days" type="number" min="1" max="${Math.min((weeks.length || 13) * 7, row.parameters.shelf_life_days || Infinity)}" step="1" placeholder="e.g. 14">
+          <small>The cap can’t exceed recorded shelf life. This helps limit overstock but doesn’t track expiry by batch.</small>
+          <button type="submit" class="primary-button" ${state.busy || state.stockBusy ? "disabled" : ""}>Preview order weeks</button>
+        </form>
+      </details>
+      ${candidate ? `<h3>Replenishment preview · not applied</h3>
+        <p><b>Candidate order weeks:</b> ${candidateWeeks.length ? escapeHTML(candidateWeeks.join(", ")) : "No new orders"}.
+        ${candidate.skip_week ? `Week ${candidate.skip_week} is excluded.` : ""}
+        <b>Weeks with orders:</b> ${orderWeeks.length} → ${candidateWeeks.length}.
+        <b>Forecast unmet demand:</b> ${formatValue(candidate.current.lost_units)} → ${formatValue(candidate.candidate.lost_units, " units")}.</p>
+        ${candidate.current.avg_stock != null && candidate.candidate.avg_stock != null ? `<p><b>Average end-of-week stock:</b> ${formatValue(Math.round(candidate.current.avg_stock))} → ${formatValue(Math.round(candidate.candidate.avg_stock), " units")}.</p>` : ""}
+        ${renderScheduleAdvice(candidate.schedule_advice)}
+        ${candidate.series.length ? signalChart(candidate.series, candidate.orders) : ""}
+        <button type="button" class="subtle-button" data-action="open-replenishment-chat">Review preview in Agnes</button>` : ""}
+    </section>`;
+}
+
+function mailboxGroups(threads, today = new Date()) {
+  const startOfWeek = new Date(today);
+  startOfWeek.setHours(0, 0, 0, 0);
+  startOfWeek.setDate(startOfWeek.getDate() - (startOfWeek.getDay() + 6) % 7);
+  const lastWeek = new Date(startOfWeek);
+  lastWeek.setDate(lastWeek.getDate() - 7);
+  const groups = new Map(["Ready to send", "Upcoming", "This week", "Last week", "Earlier", "No messages yet"]
+    .map((name) => [name, []]));
+  for (const thread of threads) {
+    const latest = thread.messages.at(-1);
+    const day = latest ? new Date(latest.at) : null;
+    const section = thread.ready ? "Ready to send" : !latest && thread.due && thread.draft ? "Upcoming"
+      : !day ? "No messages yet" : day >= startOfWeek ? "This week" : day >= lastWeek ? "Last week" : "Earlier";
+    groups.get(section).push(thread);
+  }
+  for (const [name, rows] of groups) {
+    rows.sort((a, b) => name === "Ready to send" || name === "Upcoming"
+      ? Number(Boolean(b.out_of_stock)) - Number(Boolean(a.out_of_stock)) || (a.due || "").localeCompare(b.due || "")
+      : Date.parse(b.messages.at(-1)?.at) - Date.parse(a.messages.at(-1)?.at));
+  }
+  return [...groups].filter(([, rows]) => rows.length);
+}
+
+function renderInventoryManager() {
+  const data = state.inventory;
+  const drafts = data?.drafts || [];
+  const threads = data?.mailbox || [];
+  const active = threads.find((item) => item.id === state.mailThread);
+  const edits = state.mailEdits?.get(active?.id) || {};
+  const timestamp = (value) => value ? escapeHTML(new Date(value).toLocaleString()) : "Not yet";
+  const status = (thread) => thread.out_of_stock ? "Out of stock" : thread.ready ? "Ready to send" : thread.due ? `Due ${thread.due}` : "History";
+  return `${pageHeading("Inventory manager", "See stockouts, upcoming supplier requests, and what was last sent.", `<button class="subtle-button" data-action="inventory-refresh">Refresh</button>`)}
+    ${threads.length ? `<div class="panel mailbox ${active ? "mailbox-split" : ""}">
+      <section class="mailbox-list" aria-label="Supplier threads">
+        <h2 class="mailbox-list-title">Supplier requests</h2>
+        ${mailboxGroups(threads).map(([label, rows]) => `<section aria-label="${label}"><h3 class="mailbox-date">${label}</h3>${rows.map((thread) => {
+          const latest = thread.messages.at(-1);
+          const rowDate = latest ? new Date(latest.at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : thread.due;
+          const preview = latest?.subject || latest?.body || status(thread);
+          return `<button type="button" data-mail-thread="${escapeHTML(thread.id)}" aria-current="${thread.id === active?.id ? "true" : "false"}">
+            <strong>${escapeHTML(thread.product)} <span class="product-id">#${thread.product_id}</span></strong>
+            ${rowDate ? `<small class="mailbox-row-date">${escapeHTML(rowDate)}</small>` : ""}
+            <span class="mailbox-preview">${escapeHTML(thread.supplier)} · ${escapeHTML(thread.warehouse)}</span>
+            <small class="mailbox-preview">${escapeHTML(preview)}</small>
+          </button>`;
+        }).join("")}</section>`).join("")}
+      </section>
+      ${active ? `<section class="operations-panel mailbox-thread" aria-labelledby="mailbox-subject">
+        <button type="button" class="subtle-button mailbox-back" data-action="close-mail-thread">Back to requests</button>
+        <h2 id="mailbox-subject" tabindex="-1">${escapeHTML(active.messages.at(-1)?.subject || active.product)}</h2>
+        ${active.messages.at(-1)?.subject ? `<p>${escapeHTML(active.product)} <span class="product-id">#${active.product_id}</span></p>` : ""}
+        <p>${escapeHTML(active.supplier)} · ${escapeHTML(active.warehouse)} · Last requested: ${timestamp(active.last_requested_at)}</p>
+        ${active.observation ? `<p><strong>${formatValue(active.observation.on_hand, " units on hand")}</strong> · Reading received ${timestamp(active.observation.received_at)}${active.due ? ` · Contact by ${escapeHTML(active.due)}` : ""}</p>` : ""}
+        ${active.draft && active.ready ? `<form id="inventory-email" data-thread="${escapeHTML(active.id)}">
+          <label for="supplier-email">To</label><input id="supplier-email" name="recipient" type="email" required value="${escapeHTML(edits.recipient ?? active.recipient)}" placeholder="supplier@example.com">
+          <label for="supplier-subject">Subject</label><input id="supplier-subject" name="subject" maxlength="200" required value="${escapeHTML(edits.subject ?? `Replenishment: ${active.product}`)}">
+          <label for="supplier-message">Message</label><textarea id="supplier-message" name="body" rows="8" maxlength="20000" required>${escapeHTML(edits.body ?? active.draft)}</textarea>
+          ${data.mail_configured ? `<label for="mail-token">Mail access token</label><input id="mail-token" type="password" autocomplete="off" required>` : `<small>Set up the mail service to send from this workspace.</small>`}
+          <button type="submit" class="primary-button" ${data.mail_configured ? "" : "disabled"}>Send</button>
+        </form>` : ""}
+        <h3>Conversation history</h3>
+        ${active.messages.slice().reverse().map((message) => `<article class="mailbox-message">
+          <strong>${escapeHTML(({ sent: "Sent", received: "Reply recorded", sending: "Send pending confirmation", unconfirmed: "Delivery unconfirmed" })[message.status] || message.status)}</strong>
+          <small>${timestamp(message.at)}${message.recipient ? ` · To ${escapeHTML(message.recipient)}` : ""}</small>
+          ${message.subject ? `<h4>${escapeHTML(message.subject)}</h4>` : ""}
+          <p>${escapeHTML(message.body)}</p>
+          ${message.observation ? `<small>Stock reading at the time: ${formatValue(message.observation.on_hand, " units")}${message.observation.reorder_at == null ? "" : ` · reorder point ${formatValue(message.observation.reorder_at)}`} · Received ${timestamp(message.observation.received_at)}</small>` : ""}
+        </article>`).join("") || "<p>No messages yet.</p>"}
+        ${active.last_requested_at ? `<form id="inventory-reply" data-thread="${escapeHTML(active.id)}"><label for="supplier-reply">Record a supplier reply</label><textarea id="supplier-reply" required rows="3" maxlength="20000"></textarea><button type="submit" class="subtle-button">Add to conversation</button></form>` : ""}
+      </section>` : ""}
+    </div>` : `<section class="panel operations-panel"><p>${data?.received_at ? "No stockouts or upcoming requests." : "Connect inventory counts to see stockouts and upcoming requests."}</p><button class="subtle-button" data-view="connectors">Open connectors</button></section>`}
+    <details class="panel operations-panel"><summary>Release a planned order to the API · ${data?.released_orders || 0} released</summary>
+      ${data?.api_configured ? "" : "<p>Enable API access in Connectors to release orders.</p>"}
+      ${data?.api_configured && drafts.length ? `<label for="connector-release-token">Connector token</label><input id="connector-release-token" type="password" autocomplete="off">` : ""}
+      ${drafts.flatMap((draft, draftIndex) => draft.planned_orders.map((order, index) =>
+        `<div class="list-row"><span>${escapeHTML(draft.product)} · ${escapeHTML(draft.warehouse)} · ${formatValue(order.Quantity)} units · order week ${order.OrderWeek}</span><button class="subtle-button" data-release-order="${draftIndex}:${index}" ${data.api_configured ? "" : "disabled"}>Release request</button></div>`,
+      )).join("") || "<p>No planned orders for the flagged products.</p>"}
+      <p>A released request is available to your connected system. Agnes doesn’t place the order itself.</p>
+    </details>`;
 }
 
 function render() {
-  const titles = { stock: "Stock & usage", cockpit: "Cockpit", data: "Data", rules: "Rules & policies", documents: "Documents", cases: "Evaluation cases", signals: "Signal discovery" };
+  const titles = { stock: "Stock & replenishment", cockpit: "Cockpit", data: "Data", rules: "Rules & policies", documents: "Documents", signals: "Signal discovery", connectors: "Connectors", inventory: "Inventory manager" };
   $("#top-title").textContent = titles[state.view] || "Cockpit";
-  $("#plan-mode-label").textContent = state.stockBusy ? "Checking plan…" : "Current approved plan";
   $("#rule-count-nav").textContent = String(state.rules.length);
   $$(".nav-item[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === state.view));
-  const renderers = { stock: renderStock, cockpit: renderCockpit, data: renderData, rules: renderRules, documents: renderDocuments, cases: renderCases, signals: renderSignals };
+  const renderers = { stock: renderStock, cockpit: renderCockpit, data: renderData, rules: renderRules, documents: renderDocuments, signals: renderSignals, connectors: renderConnectors, inventory: renderInventoryManager };
   viewRoot.innerHTML = (renderers[state.view] || renderStock)();
   bindViewActions();
   if (state.view === "data" && !state.tableResult) loadTable();
@@ -535,22 +750,202 @@ function setView(view) {
   }
   render();
   $(".view-content").scrollTop = 0;
+  $(".topbar").classList.remove("is-scrolled");
+  if (["signals", "connectors", "inventory"].includes(view)) refreshInventory();
 }
 
 $("#chat-toggle")?.addEventListener("click", () => {
   const panel = $(".assistant-panel");
-  const open = panel.classList.toggle("open");
-  $("#chat-toggle").setAttribute("aria-expanded", String(open));
+  const desktop = window.matchMedia("(min-width: 901px)").matches;
+  if (desktop ? !$(".app-shell").classList.contains("chat-closed") : panel.classList.contains("open")) closeAgnes();
+  else openAgnes();
 });
 
 function openAgnes() {
+  $(".app-shell").classList.remove("chat-closed");
   $(".assistant-panel").classList.add("open");
   $("#chat-toggle").setAttribute("aria-expanded", "true");
+}
+
+async function refreshInventory() {
+  try {
+    state.inventory = await request("/connectors/status");
+    if (["signals", "connectors", "inventory"].includes(state.view)) render();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function checkForNewReadings() {
+  if (state.view !== "signals" || document.hidden) return;
+  try {
+    const inventory = await request("/connectors/status");
+    if (state.view !== "signals" || inventory.snapshot_id === state.inventory?.snapshot_id) return;
+    state.inventory = inventory;
+    render();
+  } catch {
+    // Retain the latest successful reading; the refresh button can report connection errors.
+  }
 }
 
 function bindViewActions() {
   $$("[data-view]", viewRoot).forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
   $("[data-action='refresh']", viewRoot)?.addEventListener("click", refreshAll);
+  $("[data-action='review-low-stock']", viewRoot)?.addEventListener("click", () => {
+    state.stockStatus = "low-supply";
+    state.stockSearch = "";
+    state.stockWarehouse = "all";
+    render();
+    $("#stock-status", viewRoot)?.focus();
+  });
+  $("[data-action='attach']", viewRoot)?.addEventListener("click", () => {
+    openAgnes();
+    $("#file-input").click();
+  });
+  $("#inventory-import", viewRoot)?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const file = $("#inventory-csv", viewRoot).files[0];
+    const button = event.submitter;
+    button.disabled = true;
+    try {
+      if (!file || file.size > 900_000) throw new Error("Choose a CSV under 900 KB.");
+      state.inventory = await request("/connectors/import", { method: "POST", body: JSON.stringify({ csv: await file.text() }) });
+      toast("Inventory snapshot imported.");
+      render();
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("#signal-product", viewRoot)?.addEventListener("change", (event) => {
+    state.signalProduct = Number(event.target.value);
+    render();
+    $("#signal-product", viewRoot)?.focus();
+  });
+  $("#signal-warehouse", viewRoot)?.addEventListener("change", (event) => {
+    state.signalWarehouse = Number(event.target.value);
+    render();
+    $("#signal-warehouse", viewRoot)?.focus();
+  });
+  $("[data-action='open-replenishment-chat']", viewRoot)?.addEventListener("click", openAgnes);
+  $("#signal-replenishment", viewRoot)?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (state.busy || state.stockBusy) return;
+    const form = event.currentTarget;
+    const skipWeek = $("#signal-skip-week", form).value;
+    const days = $("#signal-cover-days", form).value;
+    const preferredWeek = $("#signal-preferred-week", form).value;
+    if (!skipWeek && !days) {
+      toast("Enter a week to skip or a maximum days-of-supply cap.");
+      return;
+    }
+    state.busy = true;
+    state.replenishment = null;
+    state.stockProposal = null;
+    clearApprovalButtons();
+    const button = event.submitter;
+    button.disabled = true;
+    openAgnes();
+    const progress = showThinking();
+    try {
+      const response = await request("/scenario/replenishment", { method: "POST", body: JSON.stringify({
+        product_id: Number(form.dataset.product), warehouse_id: Number(form.dataset.warehouse), days, skip_week: skipWeek, preferred_week: preferredWeek,
+      }) });
+      state.replenishment = response.replenishment ? { ...response.replenishment, schedule_advice: response.schedule_advice } : null;
+      addMessage("assistant", response.text, response);
+    } catch (error) {
+      addMessage("assistant", `I couldn’t preview this schedule: ${error.message}`);
+    } finally {
+      state.busy = false;
+      progress.remove();
+      if (state.view === "signals") render();
+    }
+  });
+  $("[data-action='inventory-refresh']", viewRoot)?.addEventListener("click", refreshInventory);
+  $$("[data-mail-thread]", viewRoot).forEach((button) => button.addEventListener("click", () => {
+    const listTop = $(".mailbox-list", viewRoot)?.scrollTop || 0;
+    state.mailThread = button.dataset.mailThread;
+    render();
+    $(".mailbox-list", viewRoot).scrollTop = listTop;
+    const selected = $("[aria-current='true'][data-mail-thread]", viewRoot);
+    if (window.matchMedia("(max-width: 620px)").matches) $("#mailbox-subject", viewRoot)?.focus();
+    else selected?.focus({ preventScroll: true });
+  }));
+  $("[data-action='close-mail-thread']", viewRoot)?.addEventListener("click", () => {
+    const previous = state.mailThread;
+    state.mailThread = null;
+    render();
+    $$("[data-mail-thread]", viewRoot).find((button) => button.dataset.mailThread === previous)?.focus();
+  });
+  const email = $("#inventory-email", viewRoot);
+  email?.addEventListener("input", (event) => {
+    if (!["recipient", "subject", "body"].includes(event.target.name)) return;
+    state.mailEdits ||= new Map();
+    const edits = state.mailEdits.get(email.dataset.thread) || {};
+    edits[event.target.name] = event.target.value;
+    state.mailEdits.set(email.dataset.thread, edits);
+  });
+  email?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const thread = state.inventory.mailbox.find((item) => item.id === email.dataset.thread);
+    const fields = new FormData(email);
+    const token = $("#mail-token", email).value.trim();
+    const recipient = fields.get("recipient").trim();
+    if (!window.confirm(`Send this email to ${recipient}?`)) return;
+    const button = event.submitter;
+    button.disabled = true;
+    try {
+      state.inventory = await request("/connectors/mail/send", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ thread_id: thread.id, snapshot_id: thread.observation.snapshot_id, recipient,
+          subject: fields.get("subject"), body: fields.get("body") }),
+      });
+      state.mailEdits?.delete(thread.id);
+      toast("Email sent and recorded.");
+      if (state.view === "inventory") render();
+    } catch (error) {
+      await refreshInventory();
+      toast(error.message);
+      button.disabled = false;
+    }
+  });
+  $("#inventory-reply", viewRoot)?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    try {
+      state.inventory = await request("/connectors/mail/reply", {
+        method: "POST", body: JSON.stringify({ thread_id: event.currentTarget.dataset.thread, body: $("#supplier-reply", viewRoot).value }),
+      });
+      if (state.view === "inventory") render();
+      toast("Supplier reply added.");
+    } catch (error) {
+      button.disabled = false;
+      toast(error.message);
+    }
+  });
+  $$("[data-release-order]", viewRoot).forEach((button) => button.addEventListener("click", async () => {
+    const [draftIndex, orderIndex] = button.dataset.releaseOrder.split(":").map(Number);
+    const draft = state.inventory.drafts[draftIndex];
+    const order = draft.planned_orders[orderIndex];
+    const token = $("#connector-release-token", viewRoot)?.value.trim();
+    if (!token) {
+      toast("Enter the connector token first.");
+      return;
+    }
+    if (!window.confirm(`Release ${order.Quantity} units of ${draft.product} in ${draft.warehouse} to the connected order system?`)) return;
+    button.disabled = true;
+    try {
+      await request("/connectors/release", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ draft_id: draft.id, order }) });
+      await refreshInventory();
+      toast("Order request released to the API.");
+    } catch (error) {
+      button.disabled = false;
+      toast(error.message);
+    }
+  }));
   $("[data-action='stock-review']", viewRoot)?.addEventListener("click", async () => {
     state.stockReviewBusy = true;
     render();
@@ -572,6 +967,15 @@ function bindViewActions() {
     const search = $("#stock-search", viewRoot);
     search.focus();
     search.setSelectionRange(selection, selection);
+  });
+  $("#rule-product-search", viewRoot)?.addEventListener("input", (event) => {
+    const query = event.target.value.trim().toLowerCase();
+    let matches = 0;
+    for (const product of $$("[data-rule-search]", viewRoot)) {
+      product.hidden = !matchesProduct(query, product.dataset.productId, product.dataset.ruleSearch);
+      if (!product.hidden) matches += 1;
+    }
+    $("#rule-empty", viewRoot).hidden = matches > 0;
   });
   $("#stock-warehouse", viewRoot)?.addEventListener("change", (event) => {
     state.stockWarehouse = event.target.value;
@@ -601,6 +1005,9 @@ function bindViewActions() {
     });
   }));
   $("#stock-data-form", viewRoot)?.addEventListener("submit", submitStockData);
+  $("#stock-count-form", viewRoot)?.addEventListener("submit", (event) => {
+    submitStockData(event, $("#stock-count", viewRoot).value, true);
+  });
   $("#stock-data-back", viewRoot)?.addEventListener("click", () => {
     if (!state.stockOfferDraft || state.stockBusy) return;
     state.stockOfferDraft.step -= 1;
@@ -654,14 +1061,14 @@ async function improveStock(row) {
   await askAgnes(`Improve the buying plan for ${row.product.name} in ${row.warehouse.name}.`);
 }
 
-async function submitStockData(event, answer) {
+async function submitStockData(event, answer, updateCount = false) {
   event?.preventDefault();
   if (state.stockBusy || state.busy) return;
   const row = (state.insights?.products || []).find((item) => stockKey(item) === state.stockSelected);
-  const missing = row?.missing?.[0];
+  const missing = updateCount && row ? { field: "stock" } : row?.missing?.[0];
   if (!missing) return;
   const value = answer ?? $("#stock-data-value", viewRoot).value;
-  addMessage("user", missing.field === "offers" && state.stockOfferDraft.step === 0
+  addMessage("user", updateCount ? `Update ${row.product.name} in ${row.warehouse.name} to ${value} units.` : missing.field === "offers" && state.stockOfferDraft.step === 0
     ? (missing.suppliers.find((supplier) => String(supplier.id) === value)?.name || value) : value);
   const payload = {
     product_id: row.product.id, warehouse_id: row.warehouse.id,
@@ -700,8 +1107,10 @@ async function submitStockData(event, answer) {
     state.stockQuestionKey = next && next.submittable !== false ? stockKey(row) : null;
     addMessage("assistant", next?.question || (result.status === "pending_verification"
       ? "I’ve saved that detail as a draft. I still need missing inputs elsewhere before I can verify the updated plan."
+      : updateCount ? "Stock count saved. The plan and stock estimates are up to date."
       : "That detail is saved and verified. I can now check an improvement for this product."),
-    { type: next ? "question" : "answer", stockRow: nextRow, mayImprove: !next && result.status === "ok" });
+    { type: next ? "question" : "answer", stockRow: nextRow, mayImprove: !updateCount && !next && result.status === "ok" });
+    if (updateCount) toast(result.status === "ok" ? "Stock count updated." : "Count saved for review.");
   } catch (error) {
     state.stockError = error.message;
     addMessage("assistant", `I couldn’t save that detail. ${error.message}`, { type: "data_gap" });
@@ -776,25 +1185,208 @@ async function loadTable() {
   }
 }
 
+async function readCatalogTable(name) {
+  const rows = [];
+  let total;
+  do {
+    const page = await request(`/data/table?name=${name}&offset=${rows.length}&limit=250`);
+    rows.push(...page.rows);
+    total = page.rows.length ? page.total : rows.length;
+  } while (rows.length < total);
+  return rows;
+}
+
 async function refreshAll() {
   try {
-    const [overview, rules, cases, documents, insights] = await Promise.all([
-      request("/data/overview"), request("/rules"), request("/cases"), request("/documents"),
+    const [overview, rules, plan, documents, insights, catalog] = await Promise.all([
+      request("/data/overview"), request("/rules"), request("/plan").catch(() => null), request("/documents"),
       request("/insights").catch((error) => ({ error: error.message })),
+      Promise.all([readCatalogTable("Supplier"), readCatalogTable("Supplier_Product")])
+        .then(([suppliers, offers]) => ({ suppliers: Object.fromEntries(suppliers.map((row) => [row.Id, row.Name])), offers }))
+        .catch((error) => ({ error: error.message })),
     ]);
     state.overview = overview;
     state.rules = rules.rules || [];
     state.audit = rules.audit || [];
-    state.cases = cases.cases || [];
+    state.plannedOrders = plan?.status === "unavailable" ? null : plan?.orders;
+    state.replenishment = null;
     state.documents = documents.documents || [];
     state.insights = insights;
+    state.ruleCatalog = catalog;
     setConnection(true, "Local service connected");
     render();
-    toast("Challenge data refreshed.");
+    toast("Planning data is up to date.");
   } catch (error) {
     setConnection(false, "Local service unavailable");
     viewRoot.innerHTML = `<div class="error-panel"><b>Could not load the challenge workspace.</b><br>${escapeHTML(error.message)}<br><br>Start the Python service and refresh this page.</div>`;
   }
+}
+
+const listenControl = `<button type="button" class="subtle-button listen-message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3zm13 0a4 4 0 0 1 0 6m3-8a7 7 0 0 1 0 10"/></svg><span>Listen</span></button>`;
+let speechReply;
+
+function addListenControl(paragraph) {
+  if (paragraph?.textContent?.trim()) {
+    paragraph.insertAdjacentHTML("afterend", listenControl);
+  }
+}
+
+function stopListening() {
+  const previous = speechReply;
+  speechReply = null;
+  if (previous) {
+    $("span", previous.button).textContent = "Listen";
+    previous.controller.abort();
+    if (previous.audio) previous.audio.pause();
+    if (previous.url) URL.revokeObjectURL(previous.url);
+    if (previous.utterance) window.speechSynthesis.cancel();
+  }
+}
+
+function spokenReply(body) {
+  const summary = $("p", body)?.textContent.trim() || "";
+  const table = $(".reply-table", body);
+  const headers = table ? $$("thead th", table).map((cell) => cell.textContent.trim()) : [];
+  const rows = (table ? $$("tbody tr", table) : [])
+    .map((row) => [...row.cells].map((cell, index) => index === 0 || headers.length === 2 ? cell.textContent.trim()
+      : `${headers[index]}: ${cell.textContent.trim()}`).join(". "));
+  return [summary, ...rows, $(".reply-next", body)?.textContent.trim()].filter(Boolean).join(". ");
+}
+
+messagesRoot.addEventListener("click", async (event) => {
+  const button = event.target.closest(".listen-message");
+  if (!button) return;
+  const wasPlaying = speechReply?.button === button;
+  stopListening();
+  if (wasPlaying) return;
+  const text = spokenReply(button.closest(".message-body"));
+  if (!text) return;
+  const playback = { button, controller: new AbortController() };
+  speechReply = playback;
+  $("span", button).textContent = "Stop";
+  const finish = () => {
+    if (speechReply === playback) stopListening();
+  };
+  try {
+    const reply = await fetch("/voice", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }), signal: playback.controller.signal });
+    if (!reply.ok || !reply.headers.get("content-type")?.startsWith("audio/")) throw new Error("Voice unavailable");
+    const blob = await reply.blob();
+    if (speechReply !== playback) return;
+    playback.url = URL.createObjectURL(blob);
+    playback.audio = new Audio(playback.url);
+    playback.audio.onended = finish;
+    await playback.audio.play();
+    return;
+  } catch {
+    if (speechReply !== playback) return;
+    if (playback.url) URL.revokeObjectURL(playback.url);
+    playback.url = null;
+    if (playback.audio) playback.audio.pause();
+    playback.audio = null;
+  }
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+    finish();
+    toast("Voice playback is unavailable in this browser.");
+    return;
+  }
+  toast("OpenAI voice unavailable. Using the browser voice.");
+  const utterance = new window.SpeechSynthesisUtterance(text);
+  utterance.lang = document.documentElement.lang || "en";
+  const voice = window.speechSynthesis.getVoices().find((item) =>
+    item.localService && item.lang.toLowerCase().startsWith(utterance.lang.toLowerCase()));
+  if (voice) utterance.voice = voice;
+  playback.utterance = utterance;
+  utterance.onend = finish;
+  utterance.onerror = () => {
+    if (speechReply !== playback) return;
+    finish();
+    toast("Voice playback is unavailable. Check your browser’s speech settings and try again.");
+  };
+  window.speechSynthesis.speak(utterance);
+});
+
+function showThinking(controller) {
+  const message = document.createElement("div");
+  message.className = "message assistant-message thinking-message";
+  message.innerHTML = `<span class="message-avatar"><span class="agnes-orb" aria-hidden="true"></span></span><span class="thinking-indicator" role="status"><span class="sr-only">Agnes is thinking</span><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i></span>`;
+  if (controller) {
+    const stop = document.createElement("button");
+    stop.type = "button";
+    stop.className = "subtle-button";
+    stop.textContent = "Stop waiting";
+    stop.addEventListener("click", () => controller.abort());
+    message.append(stop);
+  }
+  messagesRoot.append(message);
+  messagesRoot.scrollTop = messagesRoot.scrollHeight;
+  return message;
+}
+
+function replyPresentation(response, question) {
+  if (response.type === "proposal" || response.type === "scenario") {
+    const impact = response.impact;
+    if (impact?.before?.cost == null || impact?.after?.cost == null) return null;
+    return {
+      summary: response.schedule_advice?.selected_week != null
+        ? `Selected order week ${response.schedule_advice.selected_week} passes the checks`
+        : response.schedule_advice?.recommended_week != null
+        ? `Recommend placing the order in week ${response.schedule_advice.recommended_week}`
+        : response.rule?.name || (response.type === "scenario" ? "Plan preview" : "Proposed rule"),
+      columns: ["Measure", "Current plan", "Candidate"],
+      rows: [
+        ["Estimated cost", money.format(impact.before.cost), money.format(impact.after.cost)],
+        ["Projected unmet demand", formatValue(impact.before.lost_sales_units, " units"), formatValue(impact.after.lost_sales_units, " units")],
+        ["Order lines", formatValue(impact.before.order_lines), formatValue(impact.after.order_lines)],
+      ],
+      next: response.needs_shelf_spot_size
+        ? "How many units fit in one shelf spot? I can convert the projected change to shelf-spot equivalents."
+        : "Review the candidate before approving a change.",
+    };
+  }
+  const products = response.insight_products;
+  if (response.type !== "answer" || !products?.length || response.insight_intent === "space"
+    || /\b(shelf spots?|space|capacity)\b/i.test(question)) return null;
+  const first = products[0];
+  const timing = response.insight_intent === "restock" || /\b(buy|order|restock|reorder|lead time|delivery|when)\b/i.test(question);
+  if (timing && products.length === 1) {
+    // An explicitly named supplier may have a different lead time than the reference supplier.
+    if (response.reference_supplier_timing === false
+      || Object.values(state.ruleCatalog?.suppliers || {}).some((name) => question.toLowerCase().includes(name.toLowerCase()))) return null;
+    const p = first.parameters;
+    if (!p.buffered_restock) return null;
+    return {
+      summary: `${first.product.name} · ${first.warehouse.name}`,
+      columns: ["Replenishment check", "Forecast or recorded value"],
+      rows: [
+        ["Order by", orderDeadline(p)],
+        ["Forecast shortage without a new order", p.buffered_restock.shortage_date || "None in the planning horizon"],
+        ["Reference supplier", p.supplier || "—"],
+        ["Lead time", formatValue(p.lead_time_days, " days")],
+        ["Delivery buffer", formatValue(p.buffered_restock.buffer_days, " days")],
+        ["Recorded shelf life", p.shelf_life_days > 0 ? formatValue(p.shelf_life_days, " days") : "Not recorded"],
+      ],
+      next: response.needs_shelf_spot_size ? "How many units fit in one shelf spot?" : "",
+    };
+  }
+  if (response.insight_intent !== "stock" && !/\b(stock|inventory|on hand|forecast|demand|cover|units|usage|consumption)\b/i.test(question)) return null;
+  return {
+    summary: `Inventory snapshot · ${first.product.name}`,
+    columns: ["Warehouse", "On hand", "Forecast demand/day", "Days of supply"],
+    rows: products.map(({ warehouse, parameters }) => [
+      warehouse.name, formatValue(parameters.stock_now, " units"), formatValue(parameters.daily_use, " units"),
+      formatValue(parameters.cover_days, " days"),
+    ]),
+    next: "On-hand counts are recorded at the planning start; demand is a forecast.",
+  };
+}
+
+function renderReplyTable(presentation, explanation) {
+  if (!presentation) return "";
+  return `<div class="reply-table-wrap"><table class="reply-table"><thead><tr>${presentation.columns.map((label) => `<th scope="col">${escapeHTML(label)}</th>`).join("")}</tr></thead>
+    <tbody>${presentation.rows.map(([label, ...values]) => `<tr><th scope="row">${escapeHTML(label)}</th>${values.map((value) => `<td>${escapeHTML(value)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    ${presentation.next ? `<p class="reply-next">${escapeHTML(presentation.next)}</p>` : ""}
+    <details class="reply-explanation"><summary>Explanation</summary><p>${escapeHTML(explanation)}</p></details>`;
 }
 
 function addMessage(role, text, response = null, files = []) {
@@ -803,7 +1395,35 @@ function addMessage(role, text, response = null, files = []) {
   if (role === "assistant") {
     const operation = response?.rule?.operation || response?.rule?.review?.operation || "add";
     const approveLabel = operation === "remove" ? "Approve removal" : operation === "replace" ? "Approve replacement" : "Approve rule";
-    wrapper.innerHTML = `<div class="message-avatar"><span class="agnes-orb"></span></div><div class="message-body"><div class="message-name">Agnes <span>NOW</span></div><p>${escapeHTML(text)}</p>${response ? `<span class="response-type ${escapeHTML(response.type)}">${escapeHTML(response.type.replaceAll("_", " "))}</span>` : ""}${files.length ? `<div class="message-files">Files: ${files.map((file) => escapeHTML(file.name)).join(", ")}</div>` : ""}${renderImpact(response?.impact)}${renderReviewDetails(response)}<div class="message-meta">${response?.type === "decline" ? "No plan changes made" : response?.type === "scenario" ? "Temporary preview · not active" : "Planner interface identity unverified"}</div>${response?.type === "proposal" ? `<div class="approve-inline"><button class="primary-button approve-message">${approveLabel}</button><small>Plan stays unchanged until approval.</small></div>` : ""}${response?.type === "scenario" ? `<div class="approve-inline"><button class="primary-button propose-scenario">Propose this rule</button><small>Then approve it to change the active plan.</small></div>` : ""}</div>`;
+    const presentation = response?.presentation || (response && replyPresentation(response, ""));
+    wrapper.innerHTML = `<div class="message-avatar"><span class="agnes-orb"></span></div><div class="message-body"><div class="message-name">Agnes <span>NOW</span></div><p${presentation ? ' class="reply-summary"' : ""}>${escapeHTML(presentation?.summary || text)}</p>${renderReplyTable(presentation, text)}${response ? `<span class="response-type ${escapeHTML(response.type)}">${escapeHTML(response.type.replaceAll("_", " "))}</span>` : ""}${files.length ? `<div class="message-files">Files: ${files.map((file) => escapeHTML(file.name)).join(", ")}</div>` : ""}${presentation ? "" : renderImpact(response?.impact)}${renderReviewDetails(response)}<div class="message-meta">${response?.type === "decline" ? "No plan changes made" : response?.type === "scenario" ? "Temporary preview · not active" : "Planner interface identity unverified"}</div>${response?.type === "proposal" ? `<div class="approve-inline"><button class="primary-button approve-message">${approveLabel}</button><small>Plan stays unchanged until approval.</small></div>` : ""}${response?.type === "scenario" ? `<div class="approve-inline"><button class="primary-button propose-scenario">Propose this rule</button><small>Then approve it to change the active plan.</small></div>` : ""}</div>`;
+    const scheduleTable = renderScheduleAdvice(response?.schedule_advice);
+    if (scheduleTable) {
+      const approval = $(".approve-inline", wrapper);
+      if (approval) approval.insertAdjacentHTML("beforebegin", scheduleTable);
+      else $(".message-body", wrapper).insertAdjacentHTML("beforeend", scheduleTable);
+    }
+    if (response?.scheduled_orders?.length) {
+      const rows = response.scheduled_orders.map((order) => [order.supplier, order.warehouse, order.order_week, order.delivery_week, formatValue(order.quantity)]);
+      const table = `<div class="reply-table-wrap"><table class="reply-table"><thead><tr><th>Supplier</th><th>Warehouse</th><th>Order week</th><th>Delivery week</th><th>Units</th></tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHTML(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+      $(".message-body", wrapper).insertAdjacentHTML("beforeend", table);
+    }
+    if (response?.choices?.length) {
+      const choices = document.createElement("div");
+      choices.className = "chat-choices";
+      for (const choice of response.choices) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "subtle-button chat-choice";
+        button.textContent = choice.label;
+        button.addEventListener("click", () => {
+          if (!state.busy && !state.stockBusy) askAgnes(choice.text);
+        });
+        choices.append(button);
+      }
+      $(".message-body", wrapper).append(choices);
+    }
+    addListenControl($("p", wrapper));
     if (response?.stockRow) {
       const button = document.createElement("button");
       button.className = "subtle-button chat-stock-link";
@@ -870,9 +1490,17 @@ function readAsBase64(file) {
 }
 
 function insightIntent(text) {
-  if (/^(keep|set|cap|limit|ban|apply|add|change|replace|remove|never|require|use only|don.t order)\b/i.test(text)) return false;
+  if (/\bcancel\b.*\borders?\b/i.test(text) && !/\brules?\b/i.test(text)) return true;
+  if (/\bevery\s+(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen)\s+weeks?\b/i.test(text)
+    && /\b(buy|order|purchase|reorder|replenish)\b/i.test(text)
+    && !/\b(?:do not|don['’]?t|never)\s+(?:buy|order|purchase|reorder|replenish)\b/i.test(text)) return true;
+  if (/\bweek\b/i.test(text) && /\b(move|shift|reschedule|bring forward)\b/i.test(text)
+    && /\b(purchase|order|buy|delivery)\b/i.test(text)) return true;
+  if (/\bweek\b.*\bweek\b/i.test(text) &&
+    /\b(?:and|but|then|instead)\s+(?:(?:require|place|make)\s+(?:an?\s+)?)?(?:order|purchase|buy|reorder)\b/i.test(text)) return true;
+  if (/^(keep|set|cap|limit|ban|apply|add|change|replace|remove|never|require|use only|do not|don['’]?t)\b/i.test(text)) return false;
   return /\b(stock|restock|reorder|order|buy|on hand|space|shelf (?:spots?|life)|lead time|consumption|usage|improve|forecast|delivery|how many units)\b/i.test(text)
-    && /^(what|when|why|how|where|which|is|are|do|can|could|show|tell|check|improve|help|next|current)\b/i.test(text);
+    && /^(what|when|why|how|where|which|is|are|do|can|could|should|show|tell|check|improve|help|next|current)\b/i.test(text);
 }
 
 function showStockRow(row) {
@@ -885,6 +1513,7 @@ function showStockRow(row) {
 
 function closeAgnes() {
   $(".assistant-panel").classList.remove("open");
+  $(".app-shell").classList.add("chat-closed");
   $("#chat-toggle").setAttribute("aria-expanded", "false");
 }
 
@@ -894,7 +1523,7 @@ async function sendChat(event, forcedMode, opportunity) {
   const input = $("#chat-input");
   const text = input.value.trim();
   const mode = forcedMode || $("#mode-select").value;
-  const selected = forcedMode ? [] : [...$("#file-input").files];
+  const selected = forcedMode ? [] : [...state.selectedFiles];
   if (!text && selected.length === 0) return;
   const answer = !forcedMode && selected.length === 0 && ["auto", "insights"].includes(mode) ? chatStockAnswer(text) : null;
   if (answer) {
@@ -906,31 +1535,39 @@ async function sendChat(event, forcedMode, opportunity) {
   }
   const warehouseReply = (state.insights?.products || []).some((row) =>
     row.warehouse.name.toLowerCase() === text.toLowerCase().replace(/[.!?]$/, ""));
-  const stockRequest = mode === "insights" || (mode === "auto" && !selected.length &&
-    (insightIntent(text) || (state.insightConversation &&
+  const stockRequest = !selected.length && (mode === "insights" || (mode === "auto" &&
+    (state.guidedReplenishment || insightIntent(text) || (state.insightConversation &&
       (warehouseReply || (state.shelfSpotQuestion && /^\d+(?:\s+units?)?\.?$/i.test(text))
-        || /^(and\b|what about\b|in\b)|\b(?:shelf )?spots?\b/i.test(text)))));
+         || /^(and\b|what about\b|in\b)|\b(?:shelf )?spots?\b/i.test(text))))));
   state.busy = true;
-  if (opportunity || !stockRequest || /\b(improve|fix|optimise|optimize)\b/i.test(text)) {
+  if (opportunity || !stockRequest || /\b(improve|fix|optimise|optimize|cancel)\b/i.test(text)) {
     state.stockProposal = null;
     clearApprovalButtons();
   }
   $(".send-button").disabled = true;
+  $$(".chat-choice", messagesRoot).forEach((button) => { button.disabled = true; });
   input.value = "";
-  $("#file-label").textContent = "Attach file";
-  addMessage("user", text || "Please review the attached file.", null, selected);
-  const progress = addMessage("assistant", "I’m checking that now…");
+  addMessage("user", text || "Please review the attached files.", null, selected);
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 75_000);
+  const progress = showThinking(controller);
   try {
     const files = await Promise.all(selected.map(readAsBase64));
     const route = mode === "preview" ? "/scenario" : stockRequest ? "/insights/chat" : "/message";
-    const response = await request(route, { method: "POST", body: JSON.stringify({ text, files, opportunity }) });
+    const response = await request(route, { method: "POST", signal: controller.signal, body: JSON.stringify({ text, files, opportunity, advise_schedule: route === "/message" }) });
+    if (!forcedMode && selected.length) {
+      state.selectedFiles = state.selectedFiles.filter((file) => !selected.includes(file));
+      renderPendingFiles();
+    }
     progress.remove();
     const stockRow = response.analysis || (response.insight_products?.length === 1 ? response.insight_products[0] : null);
     state.insightConversation = stockRequest;
+    state.guidedReplenishment = Boolean(response.guided_replenishment);
     state.shelfSpotQuestion = Boolean(stockRequest && response.needs_shelf_spot_size);
     const gap = response.missing || response.next_question;
     state.stockQuestionKey = stockRequest && stockRow && gap && gap.submittable !== false ? stockKey(stockRow) : null;
-    addMessage("assistant", response.text || "The service returned no message.", { ...response, stockRow });
+    if (response.type === "proposal") clearApprovalButtons();
+    addMessage("assistant", response.text || "The service returned no message.", { ...response, stockRow, presentation: replyPresentation(response, text) });
     if (stockRequest && stockRow) {
       if (response.type === "proposal") {
         state.stockProposal = { key: stockKey(stockRow), response };
@@ -941,18 +1578,20 @@ async function sendChat(event, forcedMode, opportunity) {
       }
     }
     if (response.type === "proposal" || response.type === "scenario") {
-      const currentRules = await request("/rules");
+      const currentRules = await request("/rules", { signal: controller.signal });
       state.rules = currentRules.rules || [];
       state.audit = currentRules.audit || [];
       $("#rule-count-nav").textContent = String(state.rules.length);
     }
   } catch (error) {
     progress.remove();
-    addMessage("assistant", `I could not send that request: ${error.message}`);
+    addMessage("assistant", error.name === "AbortError"
+      ? "Stopped waiting. No rule was approved. You can check stock or try the change again."
+      : `I could not send that request: ${error.message}`);
   } finally {
+    window.clearTimeout(timeout);
     state.busy = false;
     $(".send-button").disabled = false;
-    $("#file-input").value = "";
     input.focus();
   }
 }
@@ -961,13 +1600,16 @@ async function resetConversation() {
   if (!window.confirm("Reset the session? This removes approved rules and submitted data, and restores the original dataset.")) return;
   try {
     await request("/reset", { method: "POST", body: "{}" });
+    stopListening();
     state.stockProposal = null;
     state.stockError = "";
     state.stockOfferDraft = null;
     state.stockQuestionKey = null;
     state.insightConversation = false;
+    state.guidedReplenishment = false;
     state.shelfSpotQuestion = false;
     messagesRoot.innerHTML = `<div class="message assistant-message"><div class="message-avatar"><span class="agnes-orb"></span></div><div class="message-body"><div class="message-name">Agnes <span>NOW</span></div><p>New challenge session started. Send a planning request or attach a policy; I’ll show the rule and plan impact before approval.</p><div class="message-meta">Local challenge workspace</div></div></div>`;
+    addListenControl($(".assistant-message p", messagesRoot));
     await refreshAll();
   } catch (error) {
     toast(error.message);
@@ -975,14 +1617,38 @@ async function resetConversation() {
 }
 
 $$('.nav-item[data-view]').forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
+window.addEventListener?.("hashchange", () => {
+  const view = location.hash.slice(1);
+  if (view !== state.view && $$(".nav-item[data-view]").some((item) => item.dataset.view === view)) setView(view);
+});
+$(".brand").addEventListener("click", (event) => {
+  event.preventDefault();
+  setView("stock");
+});
 $("#chat-form").addEventListener("submit", sendChat);
 $("#chat-input").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey) sendChat(event);
 });
 $("#file-input").addEventListener("change", (event) => {
-  const files = [...event.target.files];
-  $("#file-label").textContent = files.length ? `${files.length} file${files.length === 1 ? "" : "s"} selected` : "Attach file";
+  for (const file of event.target.files) {
+    if (!state.selectedFiles.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) {
+      state.selectedFiles.push(file);
+    }
+  }
+  event.target.value = "";
+  renderPendingFiles();
 });
+function renderPendingFiles() {
+  const list = $("#pending-files");
+  list.hidden = !state.selectedFiles.length;
+  list.innerHTML = state.selectedFiles.map((file, index) =>
+    `<li><span>${escapeHTML(file.name)}</span><button type="button" data-remove-file="${index}" aria-label="Remove ${escapeHTML(file.name)}">Remove</button></li>`).join("");
+  $$("[data-remove-file]", list).forEach((button) => button.addEventListener("click", () => {
+    state.selectedFiles.splice(Number(button.dataset.removeFile), 1);
+    renderPendingFiles();
+    $("#file-input").focus();
+  }));
+}
 $("#clear-chat").addEventListener("click", resetConversation);
 $("#close-agnes").addEventListener("click", closeAgnes);
 $$('.suggestion').forEach((button) => button.addEventListener("click", () => {
@@ -990,4 +1656,18 @@ $$('.suggestion').forEach((button) => button.addEventListener("click", () => {
   $("#chat-input").focus();
 }));
 
+let previousScroll = 0;
+viewRoot.addEventListener("scroll", () => {
+  const top = viewRoot.scrollTop;
+  if (top < 24 || top < previousScroll - 4) $(".topbar").classList.remove("is-scrolled");
+  else if (top > 72 && top > previousScroll + 4) $(".topbar").classList.add("is-scrolled");
+  previousScroll = top;
+}, { passive: true });
+if (window.matchMedia?.("(min-width: 901px)").matches) $("#chat-toggle").setAttribute("aria-expanded", "true");
 refreshAll();
+if (["signals", "connectors", "inventory"].includes(state.view)) refreshInventory();
+window.setInterval?.(checkForNewReadings, 15000);
+addListenControl($(".assistant-message p", messagesRoot));
+window.addEventListener?.("keydown", (event) => {
+  if (event.key === "Escape") $(".opening")?.classList.add("opening-dismissed");
+});

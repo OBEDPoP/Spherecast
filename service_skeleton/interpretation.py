@@ -319,6 +319,7 @@ def interpret_request(
     history: list[dict],
     *,
     langfuse_client=None,
+    interactive: bool = False,
 ) -> tuple[RuleInterpretation, list[dict], dict]:
     documents = [parse_file(item) for item in files]
     errors = [doc["error"] for doc in documents if doc.get("error")]
@@ -365,7 +366,7 @@ def interpret_request(
     model = os.environ.get("OPENAI_MODEL", "gpt-6-luna")
     # One extra bounded retry handles brief connection resets/rate limits while
     # staying below the challenge's 300-second request deadline.
-    client = OpenAI(timeout=60.0, max_retries=2)
+    client = OpenAI(timeout=18.0, max_retries=0) if interactive else OpenAI(timeout=60.0, max_retries=2)
     try:
         if langfuse_client is not None:
             with langfuse_client.start_as_current_observation(

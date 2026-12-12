@@ -505,11 +505,94 @@ def evaluate_plan(database_path: str, data: planner.Data, orders: list[dict], ru
     )
 
 
+def compare_replenishment_weeks(
+    database_path: str, rules: list[dict], rule: dict, orders: list[dict], preferred_week: int | None = None,
+) -> dict | None:
+    """Check adjacent order weeks, protecting availability before comparing receiving loads."""
+    bans = [Constraint.model_validate(item) for item in rule.get("constraints", [])
+            if item["kind"] == "order_line_max" and item["value"] == 0 and item.get("exception_stock_below_days") is None]
+    if len(bans) != 1 or len(bans[0].scope.weeks) != 1 or len(bans[0].scope.product_ids) != 1:
+        return None
+    scope = bans[0].scope
+    week = scope.weeks[0]
+    data, changes = apply_rule_data(planner.load_data(database_path), rules)
+    check_data = checker.apply_changes(checker.load_data(database_path), changes)
+    compiled = checker_rules(data, rules)
+    lines, errors = checker.read_orders(check_data, orders)
+    if errors or checker.basic_violations(check_data, lines):
+        return None
+    pid = scope.product_ids[0]
+    warehouses, suppliers = matching_warehouses(scope, data), matching_suppliers(scope, data)
+    moved = {key: quantity for key, quantity in lines.items()
+             if key[1] == pid and key[2] in warehouses and key[0] in suppliers and key[3] == week}
+    before = checker.simulate(check_data, lines)
+    limits = {key: lost for key, lost in before["lost_sales"].items() if key[0] == pid and key[1] in warehouses}
+    advice = {"skip_week": week, "options": [], "recommended_week": None, "had_orders": bool(moved)}
+    result = {
+        "availability_limits": limits, "total_lost_limit": sum(before["lost_sales"].values()),
+        "product_id": pid, "warehouses": warehouses, "suppliers": suppliers, "advice": advice, "candidate": None,
+    }
+    if not moved:
+        return result
+
+    unchanged = {key: quantity for key, quantity in lines.items() if key not in moved}
+    existing_inbound = {}
+    for source in (check_data["open_arrivals"], checker.simulate(check_data, unchanged)["new_arrivals"]):
+        for (_, warehouse, receipt_week), quantity in source.items():
+            key = warehouse, receipt_week
+            existing_inbound[key] = existing_inbound.get(key, 0) + quantity
+    ranked = []
+    order_fields = ("SupplierId", "ProductId", "WarehouseId", "OrderWeek", "Quantity")
+    for target in (week - 1, week + 1):
+        if target not in data.weeks:
+            continue
+        option = {"week": target, "safe": False}
+        advice["options"].append(option)
+        shifted, added = unchanged.copy(), {}
+        for (sid, product, warehouse, _), quantity in moved.items():
+            key = sid, product, warehouse, target
+            shifted[key] = shifted.get(key, 0) + quantity
+            receipt = warehouse, target + data.lanes[sid, product]["lead_time_weeks"]
+            added[receipt] = added.get(receipt, 0) + quantity
+        if any(receipt_week not in data.weeks for _, receipt_week in added):
+            option["reason"] = "Delivery would fall outside the planning horizon."
+            continue
+        receiving = [{"warehouse": data.warehouses[warehouse]["name"], "week": receipt_week,
+                      "already_scheduled": existing_inbound.get((warehouse, receipt_week), 0), "added": quantity}
+                     for (warehouse, receipt_week), quantity in sorted(added.items())]
+        option["receiving"] = receiving
+        after = checker.simulate(check_data, shifted)
+        shortage_week = min((key[2] for key, limit in limits.items() if after["lost_sales"][key] > limit), default=None)
+        candidate_orders = [dict(zip(order_fields, (*key, qty))) for key, qty in sorted(shifted.items())]
+        checked = checker.check_plan(check_data, candidate_orders, rules=compiled)
+        if shortage_week is not None:
+            option["reason"] = f"Would increase projected unmet demand in week {shortage_week}."
+        elif not checked["valid"] or not checked["all_rules_obeyed"]:
+            option["reason"] = "Would break a planning constraint or approved rule."
+        else:
+            peak = max(item["already_scheduled"] + item["added"] for item in receiving)
+            option.update(safe=True, peak_receipt_units=peak, reason="Preserves forecast availability and passes the rule checks.")
+            ranked.append((peak, checked["cost"], target, {
+                "orders": candidate_orders, "status": "CHECKED",
+                "metrics": {"cost": checked["cost"], "lost_sales_units": checked["lost_sales_units"],
+                            "basic_constraints_valid": True, "active_rules_obeyed": True},
+            }))
+    if ranked:
+        _, _, advice["recommended_week"], result["candidate"] = min(ranked)
+        if preferred_week is not None:
+            result["candidate"] = next((plan for _, _, target, plan in ranked if target == preferred_week), None)
+            advice["selected_week"] = preferred_week if result["candidate"] else None
+    return result
+
+
 def solve_rules(
     database_path: str,
     rules: list[dict],
     deterministic_time: float = 60.0,
     hint_orders: list[dict] | None = None,
+    availability_limits: dict | None = None,
+    total_lost_limit: int | None = None,
+    wall_time: float | None = None,
 ) -> tuple[dict | None, planner.Data, dict, str]:
     base_data = planner.load_data(database_path)
     validation_data = base_data
@@ -519,6 +602,10 @@ def solve_rules(
     data, changes = apply_rule_data(base_data, rules)
     model = planner.build_model(data)
     add_constraints(model, data, rules)
+    for key, limit in (availability_limits or {}).items():
+        model.cp_model.add(model.lost_sales[key] <= limit)
+    if total_lost_limit is not None:
+        model.cp_model.add(sum(model.lost_sales.values()) <= total_lost_limit)
     # Divisibility constraints sharply increase search difficulty. Give those
     # plans a longer deterministic search so the returned plan is cost-competitive.
     has_order_multiple = any(
@@ -526,7 +613,8 @@ def solve_rules(
         for rule in rules for raw in rule.get("constraints", [])
     )
     solve_budget = max(deterministic_time, 180.0 if has_order_multiple else 60.0)
-    result = planner.solve(model, deterministic_time=solve_budget, hint_orders=hint_orders)
+    time_limit = {"wall_time": wall_time} if wall_time is not None else {}
+    result = planner.solve(model, deterministic_time=solve_budget, hint_orders=hint_orders, **time_limit)
     if result is None:
         return None, data, changes, model.solver_status or "UNKNOWN"
     checked = checker.check_plan(
@@ -535,6 +623,14 @@ def solve_rules(
     )
     if not checked["valid"] or not checked["all_rules_obeyed"]:
         return None, data, changes, "VERIFICATION_FAILED"
+    if availability_limits or total_lost_limit is not None:
+        check_data = checker.apply_changes(checker.load_data(database_path), changes)
+        lines, _ = checker.read_orders(check_data, result["orders"])
+        lost = checker.simulate(check_data, lines)["lost_sales"]
+        if any(lost[key] > limit for key, limit in (availability_limits or {}).items()) or (
+            total_lost_limit is not None and sum(lost.values()) > total_lost_limit
+        ):
+            return None, data, changes, "VERIFICATION_FAILED"
     result["metrics"] = {
         "cost": checked["cost"],
         "lost_sales_units": checked["lost_sales_units"],
