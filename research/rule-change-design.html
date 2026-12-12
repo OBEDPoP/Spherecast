@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>From Discrepancy to Approved Rule Change</title>
+<style>
+@page { size: A4 landscape; margin: 11mm; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #172433; font: 10pt/1.35 Arial, sans-serif; background: #fff; }
+.page { height: 188mm; page-break-after: always; position: relative; overflow: hidden; padding: 1mm 1mm 9mm; }
+.page:last-child { page-break-after: auto; }
+h1 { font-size: 27pt; line-height: 1.08; margin: 2mm 0 3mm; letter-spacing: -.5pt; color: #13293d; }
+h2 { color: #13293d; font-size: 18pt; margin: 0 0 3mm; }
+h3 { color: #176b70; font-size: 11.5pt; margin: 0 0 2mm; }
+p { margin: 1.5mm 0 2.5mm; }
+.kicker { color: #168187; font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: 1.4px; }
+.sub { color: #526476; font-size: 13pt; max-width: 235mm; }
+.foot { position: absolute; bottom: 1mm; left: 1mm; right: 1mm; border-top: 1px solid #d5dee6; padding-top: 2mm; color: #647587; font-size: 8pt; display: flex; justify-content: space-between; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+.grid3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 4mm; }
+.card { background: #f2f6f8; border: 1px solid #d5e0e6; border-radius: 3mm; padding: 4mm; }
+.card.teal { background: #e9f5f4; border-color: #b7dbd7; }
+.card.gold { background: #fff6e3; border-color: #ecd39b; }
+.card.red { background: #fff0ed; border-color: #efc3b9; }
+.tag { display: inline-block; border-radius: 5mm; padding: 1mm 2mm; background: #dce8ee; color: #25465d; font-size: 8pt; font-weight: 700; margin-bottom: 2mm; }
+.tag.teal { background: #cbe8e2; color: #145c5d; }
+.small { font-size: 8.6pt; color: #45596a; }
+.big { font-size: 13pt; font-weight: 700; color: #19344a; }
+.callout { border-left: 4px solid #168187; background: #f1f8f7; padding: 3mm 4mm; margin: 3mm 0; font-size: 10.5pt; }
+.flow { display: flex; align-items: stretch; gap: 2mm; margin: 3mm 0; }
+.step { flex: 1; min-height: 25mm; border: 1px solid #cbd9e1; border-radius: 2mm; padding: 2.5mm; background: #f6f8fa; font-size: 8.5pt; }
+.step b { display: block; color: #176b70; font-size: 9pt; margin-bottom: 1mm; }
+.arr { align-self: center; color: #168187; font-size: 18pt; font-weight: bold; }
+.branch { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:3mm; margin:2mm 0; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 3mm; font-size: 8.5pt; }
+th { background: #193b54; color: white; text-align: left; padding: 2.3mm; }
+td { border-bottom: 1px solid #d8e1e7; padding: 2mm 2.3mm; vertical-align: top; }
+tr:nth-child(even) td { background: #f6f8fa; }
+.sel { background: #e7f4ef !important; color: #124e45; font-weight: 700; }
+.plus { color:#08775f; font-weight:700; text-align:center; }
+.minus { color:#b4483b; font-weight:700; text-align:center; }
+.zero { color:#566c7b; font-weight:700; text-align:center; }
+.gate { display:flex; align-items:center; gap:3mm; background:#fff6e3; border:1px solid #ecd39b; border-radius:2mm; padding:2.5mm 3mm; margin:2mm 0; }
+.gate strong { color:#8a5a08; min-width:28mm; }
+.source { font-size:7.6pt; color:#526476; margin:1mm 0; overflow-wrap:anywhere; }
+.pill { display:inline-block; padding:1mm 2mm; border:1px solid #cbd9e1; border-radius:3mm; margin:1mm; font-size:8pt; }
+ul { margin:1mm 0 2mm; padding-left:5mm; }
+li { margin:.8mm 0; }
+.formula { font-family: Consolas, monospace; background:#edf2f5; padding:2mm 3mm; border-radius:2mm; display:inline-block; }
+.watermark { color:#168187; font-weight:bold; }
+</style>
+</head>
+<body>
+<section class="page">
+ <div class="kicker">Spherecast challenge · design note · 12 December 2026</div>
+ <h1>From discrepancy to<br>an approved rule change</h1>
+ <p class="sub">How should Agnes notice a problem, decide whether it is a data issue or a policy gap, propose a rule, and prove that the resulting plan is better?</p>
+ <div class="callout"><b>Core answer:</b> the monitor’s trigger and the business rule are different objects. A trigger says <i>when to investigate</i>. A business rule says <i>what the planner should do</i>. AI can propose the latter from evidence, but must simulate it, pass checks, and wait for approval before activating it.</div>
+ <div class="grid3">
+  <div class="card gold"><span class="tag">1 · DETECTION RULE</span><div class="big">When should Agnes raise a flag?</div><p>Example: “Alert when observed stock falls below the approved plan by more than 8% for two days.”</p><p class="small">This defines a signal, threshold, scope, and trigger. It does not tell the optimizer how to order.</p></div>
+  <div class="card teal"><span class="tag teal">2 · BUSINESS / PLANNING RULE</span><div class="big">What should the plan do?</div><p>Example: “Keep at least 30 days of safety stock for drinks.”</p><p class="small">This becomes a typed constraint or data change, such as a minimum end-of-week stock for resolved products.</p></div>
+  <div class="card"><span class="tag">3 · GOVERNANCE / ACCEPTANCE RULE</span><div class="big">When may a suggestion go live?</div><p>Example: “Do not activate without approval; reject if infeasible or if the plan fails any active rule.”</p><p class="small">These checks control the AI and planner. They are designed as system safeguards, not guessed from a detected anomaly.</p></div>
+ </div>
+ <div class="card red" style="margin-top:3mm"><b>Scope correction:</b> core challenge = planner supplies a rule in chat or a document; Agnes interprets, checks, proposes, and applies it. Inferring policy from historical changes or outside signals is optional Bonus A/B. This kit has a fixed SQLite snapshot, not live operations feeds.</div>
+ <div class="foot"><span>Decision design · distinction, monitoring loop, and concept selection</span><span>1 / 6</span></div>
+</section>
+
+<section class="page">
+ <div class="kicker">01 · Operational loop</div><h2>Monitor → diagnose → propose → simulate → approve → learn</h2>
+ <p class="small"><b>Core starts with the planner's explicit rule or document.</b> The trigger-driven loop below describes automatic discovery (Bonus A/B or a later product): a mismatch prompts diagnosis, not automatic permanent policy.</p>
+ <div class="flow">
+  <div class="step"><b>A. Signal arrives</b>New inventory/order/receipt/forecast or user message/document. Attach timestamp, source, entity IDs.</div><div class="arr">→</div>
+  <div class="step"><b>B. Detect difference</b>Compare observed values with plan, active rules, forecast, and tolerances. Record exact deltas.</div><div class="arr">→</div>
+  <div class="step"><b>C. Diagnose cause</b>Data error? One-off disruption? Unclear instruction? Repeated policy gap? Conflict with an active rule?</div><div class="arr">→</div>
+  <div class="step"><b>D. Build candidate</b>AI proposes a narrow, typed rule with evidence, scope, duration, and expected effect. Offer alternatives if trade-offs differ.</div><div class="arr">→</div>
+  <div class="step"><b>E. Validate + simulate</b>Resolve against data; check conflicts/feasibility; run baseline and candidate plans; compare KPIs.</div><div class="arr">→</div>
+  <div class="step"><b>F. Review + approve</b>Show rule, evidence, before/after, cost/risk trade-offs. Approver accepts, edits, or rejects.</div><div class="arr">→</div>
+  <div class="step"><b>G. Activate + monitor</b>Version the rule; re-plan; verify checks; watch outcomes and rollback/expire if conditions change.</div>
+ </div>
+ <h3>Diagnosis branch: a deviation is evidence to investigate, not proof of a new policy</h3>
+ <div class="branch">
+  <div class="card"><b>Data problem</b><p>Bad/missing price, lead time, forecast, or stock? Correct/flag the data through its own approval path. Do not mask it with a new planning rule.</p></div>
+  <div class="card"><b>Temporary exception</b><p>Supplier delay or one-time demand spike? Consider a scoped, expiring exception or scenario override rather than a permanent rule.</p></div>
+  <div class="card"><b>Recurring policy gap</b><p>Repeated evidenced deviation and stakeholder intent? Generate a candidate standing business rule and test it across relevant cases.</p></div>
+ </div>
+ <div class="callout"><b>“Best rule” selection:</b> prefer the narrowest, evidence-backed change that clears the target issue, satisfies all hard rules, and improves the chosen efficiency objective. If cost rises to improve service, show the trade-off; do not claim every valid rule lowers cost.</div>
+ <div class="foot"><span>Live monitoring needs actual operational events; current starter kit does not contain them.</span><span>2 / 6</span></div>
+</section>
+
+<section class="page">
+ <div class="kicker">02 · Structured + unstructured inputs</div><h2>Use each source for the work it can support</h2>
+ <div class="grid2">
+  <div class="card"><span class="tag">STRUCTURED · SQLITE</span><h3>Exact operational facts</h3><ul><li>Product/supplier/warehouse IDs and categories</li><li>Stock, forecasts, supplier prices and lead times</li><li>Orders, capacities, planning horizon</li><li>Exact values, units, joins, and calculations</li></ul><p class="small"><b>Authority:</b> query the database; don’t ask the LLM to estimate a number already present.</p></div>
+  <div class="card"><span class="tag">UNSTRUCTURED · CHAT + FILES</span><h3>Intent, policy, and context</h3><ul><li>Natural-language rule and multi-turn corrections</li><li>Emails, policy PDFs, text notes, and CSV descriptions</li><li>Exceptions, rationale, time scope, approval language</li><li>Extracted values with page/row/quoted-span references</li></ul><p class="small"><b>Authority:</b> AI may interpret text, but retain the source and verify extracted entities/values.</p></div>
+ </div>
+ <div class="flow" style="margin-top:4mm">
+  <div class="step"><b>1 · Parse</b>AI returns candidate rule JSON, not a plan. Keep original wording and source references.</div><div class="arr">+</div>
+  <div class="step"><b>2 · Ground</b>Code maps names to SQLite IDs and fetches exact values. Documents provide clauses/evidence, not silent DB overrides.</div><div class="arr">→</div>
+  <div class="step"><b>3 · Validate</b>Check supported rule type, units, scope, time semantics, missing/wrong facts, conflict, and feasibility.</div><div class="arr">→</div>
+  <div class="step"><b>4 · Propose</b>Explain normalized meaning and evidence; ask a question or report a data gap if needed.</div><div class="arr">→</div>
+  <div class="step"><b>5 · Approve + solve</b>Activate only reviewed version; generic handler applies constraint/data change to CP-SAT.</div><div class="arr">→</div>
+  <div class="step"><b>6 · Verify</b>Checker validates active rules/basic constraints; compare costs and plan metrics; explain deltas.</div>
+ </div>
+ <div class="grid2">
+  <div class="card teal"><b>Example: ex-01</b><p>“Keep 30 days of safety stock for all drinks.” AI identifies rule type, 30 days, and category scope. Code resolves products and reads 13-week forecasts.</p><div class="formula">minimum stock = ceil(30 × forecast sum / 91)</div><p class="small">Apply at eligible weeks using the kit's lead-time semantics. Propose first; leave `/plan` unchanged until `/approve`; solve and verify afterward.</p></div>
+  <div class="card gold"><b>Three independent questions before approval</b><ol><li>Did we understand the user’s intended policy?</li><li>Can these data actually support it?</li><li>Does the simulated plan satisfy it without unacceptable side effects?</li></ol><p class="small">A model confidence score cannot substitute for any of these checks.</p></div>
+ </div>
+ <div class="foot"><span>Grounded neuro-symbolic pattern: neural language interpretation + symbolic constraints and solver</span><span>3 / 6</span></div>
+</section>
+
+<section class="page">
+ <div class="kicker">03 · Frameworks used to generate and eliminate designs</div><h2>A documented path from many ideas to one testable concept</h2>
+ <div class="flow">
+  <div class="step"><b>DISCOVER</b>Read challenge, data, interface, cases; list stakeholder needs and failures.</div><div class="arr">→</div>
+  <div class="step"><b>DEFINE</b>State need + non-negotiable gates: AI interprets; DB grounds; approval precedes activation; checker verifies.</div><div class="arr">→</div>
+  <div class="step"><b>DEVELOP / MORPHOLOGICAL MATRIX</b>Generate combinations by function rather than jumping to a single architecture.</div><div class="arr">→</div>
+  <div class="step"><b>ELIMINATION SCREEN</b>Fail concepts that cannot meet mandatory interface, rule, approval, or verification needs.</div><div class="arr">→</div>
+  <div class="step"><b>PUGH CONCEPT SCREEN</b>Compare survivors to a reference; discuss + / 0 / −; combine useful strengths.</div><div class="arr">→</div>
+  <div class="step"><b>DELIVER / VALIDATE</b>Prototype one case, run examples, inspect Langfuse evidence, revise based on measured failures.</div>
+ </div>
+ <h3>Morphological matrix · possible choices by function</h3>
+ <table><thead><tr><th>Function</th><th>Option A</th><th>Option B</th><th>Option C</th><th>Selected combination</th></tr></thead><tbody>
+ <tr><td>Interpret language</td><td>Direct free-form LLM</td><td>Typed LLM extraction</td><td>Manual form</td><td class="sel">Typed candidate + original wording</td></tr>
+ <tr><td>Use documents</td><td>Whole file in prompt</td><td>Plain RAG chunks</td><td>Clause/row extraction + provenance</td><td class="sel">Extract relevant evidence with source location</td></tr>
+ <tr><td>Ground facts</td><td>Model inference</td><td>Text retrieval only</td><td>Exact SQL lookup by ID</td><td class="sel">SQLite lookup; evidence-linked documents</td></tr>
+ <tr><td>Represent rules</td><td>Chat history</td><td>Free-form code</td><td>Typed rule records</td><td class="sel">Typed, versioned rule data</td></tr>
+ <tr><td>Apply decision</td><td>LLM writes orders</td><td>Static one-off branches</td><td>Existing CP-SAT via generic handlers</td><td class="sel">CP-SAT + rule handlers</td></tr>
+ <tr><td>Control / verify</td><td>Auto-act + self-check</td><td>Human handles everything</td><td>Question/gap/proposal/approve + checker</td><td class="sel">Explicit human approval + deterministic checker</td></tr>
+ </tbody></table>
+ <p class="small"><b>Framework roles:</b> Double Diamond frames the process; morphological analysis generates combinations; elimination/Pugh converge; requirements traceability and the challenge checker verify. These methods help select an architecture—they do not replace the actual AI, CP-SAT, or tests.</p>
+ <div class="foot"><span>Concept generation is deliberately separate from concept scoring to reduce premature commitment.</span><span>4 / 6</span></div>
+</section>
+
+<section class="page">
+ <div class="kicker">04 · Screening, evidence, and success criteria</div><h2>Why the hybrid advances—and what would prove it works</h2>
+ <h3>Mandatory elimination gates</h3>
+ <table><thead><tr><th>Candidate architecture</th><th>AI intent extraction</th><th>Exact DB + docs</th><th>Approval preserved</th><th>Deterministic rule / plan check</th><th>Decision</th></tr></thead><tbody>
+ <tr><td>Direct LLM plans end-to-end</td><td>Yes</td><td>Unreliable</td><td>Risky</td><td>No</td><td class="minus">Eliminate as final system</td></tr>
+ <tr><td>RAG chatbot only</td><td>Yes</td><td>Docs only; weak live facts</td><td>Usually absent</td><td>No</td><td class="minus">Eliminate end-to-end; retain retrieval</td></tr>
+ <tr><td>GraphRAG multi-agent + solver</td><td>Yes</td><td>Potentially</td><td>Can be added</td><td>With solver</td><td class="zero">Defer: complexity not justified yet</td></tr>
+ <tr><td>Manual rule form + solver</td><td>No / limited</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="zero">Feasible fallback, weaker AI interaction</td></tr>
+ <tr class="sel"><td>Typed AI rule compiler + SQL + CP-SAT</td><td>Yes</td><td>Yes, separate paths</td><td>Yes</td><td>Yes</td><td class="plus">Advance to prototype</td></tr>
+ </tbody></table>
+ <h3>Pugh matrix · rough comparison against RAG-only (datum = 0)</h3>
+ <table><thead><tr><th>Criterion</th><th>Direct LLM</th><th>RAG only (datum)</th><th>Graph agents + solver</th><th>Typed rules + SQL + CP-SAT</th></tr></thead><tbody>
+ <tr><td>Hard-rule / plan correctness</td><td class="minus">−</td><td class="zero">0</td><td class="plus">+</td><td class="plus">+</td></tr>
+ <tr><td>Exact DB grounding</td><td class="minus">−</td><td class="minus">−</td><td class="plus">+</td><td class="plus">+</td></tr>
+ <tr><td>Document evidence</td><td class="zero">0</td><td class="zero">0</td><td class="plus">+</td><td class="plus">+</td></tr>
+ <tr><td>Ambiguity / gap handling</td><td class="minus">−</td><td class="zero">0</td><td class="plus">+</td><td class="plus">+</td></tr>
+ <tr><td>Fit to existing starter / time</td><td class="plus">+</td><td class="zero">0</td><td class="minus">−</td><td class="plus">+</td></tr>
+ <tr><td>Auditability</td><td class="minus">−</td><td class="zero">0</td><td class="plus">+</td><td class="plus">+</td></tr>
+ </tbody></table>
+ <p class="small"><b>Interpretation:</b> signs are discussion prompts, not measurements. A passes speed but fails critical correctness gates; B helps retrieve documents but does not enforce planning rules. D uses the supplied database and solver, so it advances. C may be reconsidered if evaluation reveals unresolved entity-linking or cross-document retrieval failures.</p>
+ <div class="foot"><span>Selected method: grounded AI interpretation + deterministic rule/solver + approval + measured feedback</span><span>5 / 6</span></div>
+</section>
+
+<section class="page">
+ <div class="kicker">05 · Verification and learning loop</div><h2>Prove the design on cases before calling it “best”</h2>
+ <div class="grid2">
+  <div class="card teal"><h3>Acceptance gates for each proposed rule</h3><ol><li>The target deviation or rule failure improves or clears.</li><li>All active hard rules and base planner constraints pass.</li><li>The candidate plan is feasible; otherwise explain the conflict or decline.</li><li>Show cost, shortage/service, inventory, order-count, and lead-time deltas.</li><li>Approval applies to the exact rule version that was simulated.</li></ol><p class="small"><b>Efficiency:</b> minimize cost among feasible plans, unless the stakeholder explicitly defines another objective. If service improves but cost rises, surface that trade-off instead of calling it a universal efficiency gain.</p></div>
+  <div class="card gold"><h3>Evaluation variants</h3><table><thead><tr><th>Variant</th><th>What it isolates</th></tr></thead><tbody><tr><td>Direct LLM</td><td>Naive baseline; no final authority</td></tr><tr><td>Schema-only extraction</td><td>Benefit of typed output</td></tr><tr><td>Grounded extraction</td><td>Benefit of database/evidence checks</td></tr><tr><td>Full hybrid</td><td>Approval + CP-SAT + checker end-to-end</td></tr></tbody></table><p class="small">Run the same 17 starter cases for each variant, changing one design choice at a time.</p></div>
+ </div>
+ <h3>Record measures that distinguish “looks right” from “works”</h3>
+ <div class="grid3">
+  <div class="card"><b>Correctness</b><p>Official score; rule-type and parameter accuracy; active-rule checks; plan feasibility; false proposals; unnecessary questions; data-gap precision.</p></div>
+  <div class="card"><b>Efficiency</b><p>Reference-cost score; shortage/service; inventory; number/timing of orders; solve latency; request latency; tokens/model cost.</p></div>
+  <div class="card"><b>Governance</b><p>Approval bypass count (must be zero); stale proposal activation; source evidence coverage; conflict handling; rule version and expiry/rollback.</p></div>
+ </div>
+ <div class="callout"><b>Langfuse:</b> trace signal → diagnosis → extraction → data checks → proposal → approval → solver → checker → outcome. Use code evaluators for exact constraints and human review for intent. Exclude secrets and unnecessary raw documents.</div>
+ <h3>What “success” means here</h3>
+ <p>Success = correct conversation state, approved valid rule, plan passes its checks, and strong official cost score. A “breakage cleared” claim needs a measured breakage that disappears after the change. Live deviation detection requires operational event feeds absent from this starter.</p>
+ <p class="source"><b>Sources:</b> <a href="../README.md">Challenge README</a> · <a href="../INTERFACE.md">Interface/scoring</a> · <a href="https://www.designcouncil.org.uk/fileadmin/uploads/dc/Documents/Design%20Council%20response%20to%20call%20for%20evidence%20May%202019%20v2_0.pdf">Double Diamond</a> · <a href="https://faculty.wharton.upenn.edu/wp-content/uploads/2012/04/9304_Inducing_Creativity_and_Innovation_in.pdf">Morphological matrix</a> · <a href="https://www.foundationcoalition.org/resources/first-year/asu/course-materials/concept-selection.html">Pugh screening</a> · <a href="https://news.mit.edu/2025/researchers-teach-llms-solve-complex-planning-challenges-0402">MIT formalized planning</a> · <a href="https://arxiv.org/abs/2602.22465">ConstraintBench</a> · <a href="https://langfuse.com/docs/observability/overview">Langfuse</a>.</p>
+ <div class="foot"><span>Claim boundary: architecture selected by analysis; performance still needs implementation and evaluation.</span><span>6 / 6</span></div>
+</section>
+</body>
+</html>
