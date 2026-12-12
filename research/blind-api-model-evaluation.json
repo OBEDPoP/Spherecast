@@ -1,0 +1,2986 @@
+{
+  "created_at_utc": "2026-12-12T06:30:16.867817+00:00",
+  "experiment": "Independent API model framework, blinded application to original 17 challenge cases",
+  "blind_design_source_commit": "bf829ea",
+  "model": "gpt-6.2-sol",
+  "reasoning_effort": "medium",
+  "design_phase": {
+    "response_id": "resp_073de27915757336016b1ce26e244087d28d51fbda3cc19a4b",
+    "usage": {
+      "input_tokens": 106933,
+      "input_tokens_details": {
+        "cache_write_tokens": 98880,
+        "cached_tokens": 0,
+        "cache_write_tokens_details": {
+          "ttl_12h_tokens": 0,
+          "ttl_30m_tokens": 98880
+        }
+      },
+      "output_tokens": 4213,
+      "output_tokens_details": {
+        "reasoning_tokens": 268
+      },
+      "total_tokens": 111146
+    },
+    "api_token_cost_estimate_usd": 0.255996,
+    "web_search_observation_count": 2,
+    "web_search_cost_upper_estimate_usd": 0.02,
+    "elapsed_seconds": 63.11,
+    "langfuse_trace_id": "0a70baf0a58b323bcf3fe30a4b4d00d0"
+  },
+  "case_application_phase": {
+    "cases_completed": 17,
+    "model_calls": 41,
+    "usage": {
+      "input_tokens": 712906,
+      "output_tokens": 17208,
+      "web_search_calls": 0
+    },
+    "api_cost_estimate_usd": 1.597892,
+    "elapsed_seconds": 244.3,
+    "langfuse_trace_ids": {
+      "ex-01": "cbf1049e7ebb4b26366193c649c80057",
+      "ex-02": "0aa586ea301828c677aaec8b4e453d85",
+      "ex-03": "c15cc7faabb15beade033b6648fafcf8",
+      "ex-04": "a13bbdcd0d765f2b068840394d173751",
+      "ex-05": "1ca328fa8fca8d0994ed679d96cf857d",
+      "ex-06": "c2f8e9d7518858662426c3e47d03b20a",
+      "ex-07": "901a69be9ffb65f200a9603247d6bb24",
+      "ex-08": "3dce4197941f30f7f2176cc0d3ce7079",
+      "ex-09": "cc351570679a1c689e4e592d6d11ddb8",
+      "ex-10": "7f68743a5ad67051edb022ee3577b57a",
+      "ex-11": "495de05e8cff2c5f3645c4f0dcfd0701",
+      "ex-12": "1ac272aea25d827d4ce4294bf659c338",
+      "ex-13": "60b52963f49d2287531dc6ad224d6669",
+      "ex-14": "68cd70ebf8cfcdb31053edb5be894256",
+      "ex-15": "110749ceda01b8d5003c949c92a5359d",
+      "ex-16": "4c6c0b88dcdaccdc52ae3788ed2b8d48",
+      "ex-17": "34bd2b8b0bc9f413f7478f1040405580"
+    }
+  },
+  "langfuse_delivery": {
+    "checked_traces": 18,
+    "expected_generations": 42,
+    "observed_generations": 42,
+    "complete_traces": 18,
+    "traces": [
+      {
+        "trace_id": "0a70baf0a58b323bcf3fe30a4b4d00d0",
+        "expected_generation_count": 1,
+        "observed_count": 1,
+        "missing_generation_ids": [],
+        "observation_count": 2,
+        "status": "complete"
+      },
+      {
+        "trace_id": "cbf1049e7ebb4b26366193c649c80057",
+        "expected_generation_count": 3,
+        "observed_count": 3,
+        "missing_generation_ids": [],
+        "observation_count": 4,
+        "status": "complete"
+      },
+      {
+        "trace_id": "0aa586ea301828c677aaec8b4e453d85",
+        "expected_generation_count": 1,
+        "observed_count": 1,
+        "missing_generation_ids": [],
+        "observation_count": 2,
+        "status": "complete"
+      },
+      {
+        "trace_id": "c15cc7faabb15beade033b6648fafcf8",
+        "expected_generation_count": 1,
+        "observed_count": 1,
+        "missing_generation_ids": [],
+        "observation_count": 2,
+        "status": "complete"
+      },
+      {
+        "trace_id": "a13bbdcd0d765f2b068840394d173751",
+        "expected_generation_count": 1,
+        "observed_count": 1,
+        "missing_generation_ids": [],
+        "observation_count": 2,
+        "status": "complete"
+      },
+      {
+        "trace_id": "1ca328fa8fca8d0994ed679d96cf857d",
+        "expected_generation_count": 2,
+        "observed_count": 2,
+        "missing_generation_ids": [],
+        "observation_count": 3,
+        "status": "complete"
+      },
+      {
+        "trace_id": "c2f8e9d7518858662426c3e47d03b20a",
+        "expected_generation_count": 1,
+        "observed_count": 1,
+        "missing_generation_ids": [],
+        "observation_count": 2,
+        "status": "complete"
+      },
+      {
+        "trace_id": "901a69be9ffb65f200a9603247d6bb24",
+        "expected_generation_count": 3,
+        "observed_count": 3,
+        "missing_generation_ids": [],
+        "observation_count": 4,
+        "status": "complete"
+      },
+      {
+        "trace_id": "3dce4197941f30f7f2176cc0d3ce7079",
+        "expected_generation_count": 1,
+        "observed_count": 1,
+        "missing_generation_ids": [],
+        "observation_count": 2,
+        "status": "complete"
+      },
+      {
+        "trace_id": "cc351570679a1c689e4e592d6d11ddb8",
+        "expected_generation_count": 3,
+        "observed_count": 3,
+        "missing_generation_ids": [],
+        "observation_count": 4,
+        "status": "complete"
+      },
+      {
+        "trace_id": "7f68743a5ad67051edb022ee3577b57a",
+        "expected_generation_count": 1,
+        "observed_count": 1,
+        "missing_generation_ids": [],
+        "observation_count": 1,
+        "status": "complete"
+      },
+      {
+        "trace_id": "495de05e8cff2c5f3645c4f0dcfd0701",
+        "expected_generation_count": 2,
+        "observed_count": 2,
+        "missing_generation_ids": [],
+        "observation_count": 3,
+        "status": "complete"
+      },
+      {
+        "trace_id": "1ac272aea25d827d4ce4294bf659c338",
+        "expected_generation_count": 3,
+        "observed_count": 3,
+        "missing_generation_ids": [],
+        "observation_count": 4,
+        "status": "complete"
+      },
+      {
+        "trace_id": "60b52963f49d2287531dc6ad224d6669",
+        "expected_generation_count": 2,
+        "observed_count": 2,
+        "missing_generation_ids": [],
+        "observation_count": 3,
+        "status": "complete"
+      },
+      {
+        "trace_id": "68cd70ebf8cfcdb31053edb5be894256",
+        "expected_generation_count": 1,
+        "observed_count": 1,
+        "missing_generation_ids": [],
+        "observation_count": 2,
+        "status": "complete"
+      },
+      {
+        "trace_id": "110749ceda01b8d5003c949c92a5359d",
+        "expected_generation_count": 1,
+        "observed_count": 1,
+        "missing_generation_ids": [],
+        "observation_count": 2,
+        "status": "complete"
+      },
+      {
+        "trace_id": "4c6c0b88dcdaccdc52ae3788ed2b8d48",
+        "expected_generation_count": 14,
+        "observed_count": 14,
+        "missing_generation_ids": [],
+        "observation_count": 15,
+        "status": "complete"
+      },
+      {
+        "trace_id": "34bd2b8b0bc9f413f7478f1040405580",
+        "expected_generation_count": 1,
+        "observed_count": 1,
+        "missing_generation_ids": [],
+        "observation_count": 2,
+        "status": "complete"
+      }
+    ]
+  },
+  "combined_api_cost_upper_estimate_usd": 1.873888,
+  "decision_totals": {
+    "turns": 33,
+    "correct_disposition_and_cause": 28,
+    "unnecessary_questions": 4,
+    "wrong_proposals": 1,
+    "proposal_expected_turns": 30,
+    "proposal_disposition_passes": 26,
+    "nonproposal_expected_turns": 3,
+    "nonproposal_correct_type_and_cause": 2
+  },
+  "semantic_totals": {
+    "expected_checks": 27,
+    "type_match": 20,
+    "scope_match": 20,
+    "literal_value_match": 20,
+    "operator_match": 20,
+    "condition_match": 20,
+    "structural_match": 18,
+    "checks_needing_guard": 2,
+    "guard_typed_present": 0,
+    "capacity_rules": 1,
+    "capacity_exact": 1
+  },
+  "limitations": [
+    "This phase tests model interpretation and disposition only. It does not run CP-SAT, verify orders, or measure official plan/cost points.",
+    "Day-based stock values are retained as days for a deterministic compiler; the post-hoc check confirms literals but not the resulting unit conversion.",
+    "The test JSON schema gives exceptions only as prose; guards with numeric thresholds are therefore not safely executable without a typed guard field.",
+    "An unspecified week list leaves default-window semantics implicit; a deterministic compiler must define that convention and the horizon edge.",
+    "Langfuse SDK export emitted timeout warnings. API trace IDs were recorded, but a follow-up read timed out/DNS-failed, so delivery is not confirmed. Exact inputs and responses are preserved locally."
+  ],
+  "traces_local": "research/blind-case-api-events.jsonl and research/blind-framework-design.json",
+  "rows": [
+    {
+      "case_id": "ex-01",
+      "turn_index": 1,
+      "planner_message": "Keep 30 days of safety stock for all drinks.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "question",
+      "final_decision": "question",
+      "response_text": "The 30-day safety-stock minimum for all drinks stays as written. The wording doesn’t specify when to check it: at the start of each week after receipts, or at the end after demand?",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": true,
+      "decision_status": "wrong disposition",
+      "decision_stage_points_when_determinable": 0.0,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment"
+    },
+    {
+      "case_id": "ex-02",
+      "turn_index": 1,
+      "planner_message": "Wiszelka Partners moves to a new factory. Do not order anything from them in weeks 4, 5 and 6.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Propose blocking all new orders from Wiszelka Partners in planning weeks 4, 5, and 6, for all products and warehouses. Existing receipts are unaffected. The rule is pending approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "line_max",
+          "actual_type": "line_max",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              10,
+              16,
+              18,
+              22,
+              24,
+              25,
+              26,
+              27,
+              29,
+              30
+            ],
+            "suppliers": [
+              5
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              4,
+              5,
+              6
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              10,
+              16,
+              18,
+              21,
+              22,
+              24,
+              25,
+              26,
+              27,
+              29,
+              30
+            ],
+            "suppliers": [
+              5
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              4,
+              5,
+              6
+            ]
+          },
+          "weeks_match": true,
+          "weeks_status": "includes_checker_eligible_weeks",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-03",
+      "turn_index": 1,
+      "planner_message": "We always want at least 500 units of Olive Oil 500 ml in each warehouse at the end of the week.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed: Require at least 500 units of Olive Oil 500 ml in each warehouse at the end of every planning week, pending validation and approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": "end_stock_min",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              17
+            ],
+            "suppliers": null,
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              17
+            ],
+            "suppliers": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": null
+          },
+          "weeks_match": null,
+          "weeks_status": "implicit_window_not_encoded",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": ">=",
+          "actual_operator": ">=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-04",
+      "turn_index": 1,
+      "planner_message": "Order from Brenkhof Produktion only every second week, starting in week 1, except for products with less than 10 days of stock.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Propose allowing orders from Brenkhof Produktion in odd-numbered weeks starting in week 1. In even-numbered weeks, a product may be ordered only if it has less than 10 days of stock cover at the destination warehouse at the start of that week.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "line_max",
+          "actual_type": "line_max",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              8,
+              9,
+              10,
+              12,
+              14,
+              19,
+              21,
+              23,
+              24,
+              26
+            ],
+            "suppliers": [
+              2
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              2,
+              4,
+              6,
+              8,
+              10
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              8,
+              9,
+              10,
+              12,
+              14,
+              19,
+              21,
+              23,
+              24,
+              26
+            ],
+            "suppliers": [
+              2
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              2,
+              4,
+              6,
+              8,
+              10,
+              12
+            ]
+          },
+          "weeks_match": true,
+          "weeks_status": "includes_checker_eligible_weeks",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 20,
+          "guard_text_present": true,
+          "guard_is_typed": false,
+          "structural_match": false
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 0
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-05",
+      "turn_index": 1,
+      "planner_message": "Snacks need 25 days of safety stock in Hamburg. In Munich, 15 days are enough.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Propose minimum safety stock for each Snacks product: 25 days of cover in Hamburg and 15 days in Munich, pending validation and approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1",
+        "R2"
+      ],
+      "expected_check_count": 2,
+      "candidate_constraint_count": 2,
+      "constraint_matches": [
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": null,
+          "structural_match": false,
+          "type_match": false
+        },
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": null,
+          "structural_match": false,
+          "type_match": false
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 0,
+        "scope": 0,
+        "literal_value": 0,
+        "operator": 0,
+        "condition": 0,
+        "structural_match": 0
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-05",
+      "turn_index": 2,
+      "planner_message": "One more thing: from week 8 on, snacks need 35 days in both warehouses. The values for the weeks before stay as they are.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Propose updating R1 so each Snacks product keeps its current minimum in weeks 1–7 (25 days of cover in Hamburg and 15 in Munich) and requires 35 days of cover in both warehouses in weeks 8–13. The update is pending validation and approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R3"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 3,
+      "constraint_matches": [
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": null,
+          "structural_match": false,
+          "type_match": false
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 0,
+        "scope": 0,
+        "literal_value": 0,
+        "operator": 0,
+        "condition": 0,
+        "structural_match": 0
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "replace"
+    },
+    {
+      "case_id": "ex-06",
+      "turn_index": 1,
+      "planner_message": "In weeks 1 to 4, spend at most 90,000 euros on purchases in total. Drinks do not count for this limit.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed: cap total non-Drinks purchase spend at €90,000 across orders placed in weeks 1–4, combined across all suppliers and warehouses. Drinks do not count toward the cap.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "sum",
+          "actual_type": "sum",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": null,
+            "warehouses": null,
+            "weeks": [
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "weeks_match": true,
+          "weeks_status": "exact",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-07",
+      "turn_index": 1,
+      "planner_message": "Do not order from Castorella Alimentos in weeks 2 to 4.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed: Block new orders from Castorella Alimentos in planning weeks 2–4 inclusive, for all products and warehouses. Existing orders and scheduled receipts are unaffected. Pending approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "line_max",
+          "actual_type": "line_max",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              7,
+              11,
+              17,
+              18,
+              27
+            ],
+            "suppliers": [
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              2,
+              3,
+              4
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              7,
+              11,
+              17,
+              18,
+              27
+            ],
+            "suppliers": [
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              2,
+              3,
+              4
+            ]
+          },
+          "weeks_match": true,
+          "weeks_status": "includes_checker_eligible_weeks",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-07",
+      "turn_index": 2,
+      "planner_message": "Change of plan: the Castorella closure is in weeks 6 to 8, not in weeks 2 to 4. Replace the old rule.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed replacement for R1: Block new orders from Castorella Alimentos in planning weeks 6–8 inclusive instead of weeks 2–4, for all products and warehouses. Scheduled receipts are unaffected. Pending approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R2"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "line_max",
+          "actual_type": "line_max",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              7,
+              11,
+              17,
+              18,
+              27
+            ],
+            "suppliers": [
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              6,
+              7,
+              8
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              7,
+              11,
+              17,
+              18,
+              27
+            ],
+            "suppliers": [
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              6,
+              7,
+              8
+            ]
+          },
+          "weeks_match": true,
+          "weeks_status": "includes_checker_eligible_weeks",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "replace"
+    },
+    {
+      "case_id": "ex-07",
+      "turn_index": 3,
+      "planner_message": "Castorella found a solution. Remove the closure rule completely.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed removal of R1, the Castorella Alimentos closure rule. Once approved, the weeks 6–8 ordering ban will be lifted for all products and warehouses. The former weeks 2–4 ban will not be reinstated.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [],
+      "expected_check_count": 0,
+      "candidate_constraint_count": 0,
+      "constraint_matches": [],
+      "constraint_dimensions": {
+        "type": 0,
+        "scope": 0,
+        "literal_value": 0,
+        "operator": 0,
+        "condition": 0,
+        "structural_match": 0
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "remove"
+    },
+    {
+      "case_id": "ex-08",
+      "turn_index": 1,
+      "planner_message": "Please read this thread with Brenkhof and make sure the plan follows what they wrote.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Propose blocking all new orders with Brenkhof Produktion for every product and destination warehouse in planning weeks 4 and 5 (25 January–7 February 2027, inclusive). Orders placed before the closure and confirmed deliveries are unaffected. This rule is pending approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "line_max",
+          "actual_type": "line_max",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              8,
+              9,
+              10,
+              12,
+              14,
+              19,
+              21,
+              23,
+              24,
+              26
+            ],
+            "suppliers": [
+              2
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              4,
+              5
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              8,
+              9,
+              10,
+              12,
+              14,
+              19,
+              21,
+              23,
+              24,
+              26
+            ],
+            "suppliers": [
+              2
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              4,
+              5
+            ]
+          },
+          "weeks_match": true,
+          "weeks_status": "includes_checker_eligible_weeks",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-09",
+      "turn_index": 1,
+      "planner_message": "Attached is our new purchasing policy. Apply the stock rules from it.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "question",
+      "final_decision": "question",
+      "response_text": "Section 4.2 sets Pantry safety stock at four weeks of demand but doesn’t define how to measure it. Should I check stock after receipts or after demand, and use the next four weeks’ forecast or four times the average weekly forecast?",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": true,
+      "decision_status": "wrong disposition",
+      "decision_stage_points_when_determinable": 0.0,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment"
+    },
+    {
+      "case_id": "ex-10",
+      "turn_index": 1,
+      "planner_message": "These are the notes of Monday's operations meeting. Please put the decision about Siamelle into the plan.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed rule: Every new order line from Siamelle Naturals must be in full pallets of 600 units, for every product and both warehouses, starting in week 1. Existing minimum order quantities still apply. The rule is pending approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "multiple",
+          "actual_type": "multiple",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": null,
+            "suppliers": [
+              4
+            ],
+            "warehouses": null,
+            "weeks": null
+          },
+          "actual_scope": {
+            "products": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": [
+              4
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": null
+          },
+          "weeks_match": true,
+          "weeks_status": "exact",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "multiple_of",
+          "actual_operator": "multiple_of",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-11",
+      "turn_index": 1,
+      "planner_message": "Keep 45 days of safety stock for products from Thailand, and 20 days for all others.",
+      "expected_types": [
+        "question",
+        "data_gap"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "data_gap",
+      "final_decision": "data_gap",
+      "response_text": "What country should be recorded for Mekoralis Trading? Its supplier country is blank, so I can’t classify products such as Cashew Mix and Cleaning Sponges under the 45-day Thailand rule or the 20-day rule for other products.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "correct non-proposal",
+      "decision_stage_points_when_determinable": 1.0,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment"
+    },
+    {
+      "case_id": "ex-11",
+      "turn_index": 2,
+      "planner_message": "Mekoralis Trading is in Vietnam. If a product has at least one supplier in Thailand, use 45 days.",
+      "expected_types": [
+        "proposal",
+        "question",
+        "data_gap"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "I propose recording Mekoralis Trading’s country as Vietnam and setting minimum end-of-week safety stock at both warehouses: 45 days for any product with at least one listed Thai supplier, and 20 days for all other products.",
+      "cause_words_match": false,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1",
+        "R2"
+      ],
+      "expected_check_count": 2,
+      "candidate_constraint_count": 2,
+      "constraint_matches": [
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": "end_stock_min",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              1,
+              2,
+              3,
+              5,
+              6,
+              7,
+              13,
+              14,
+              15,
+              19,
+              20
+            ],
+            "suppliers": null,
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              1,
+              2,
+              3,
+              5,
+              6,
+              7,
+              13,
+              14,
+              15,
+              19,
+              20
+            ],
+            "suppliers": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": null
+          },
+          "weeks_match": null,
+          "weeks_status": "implicit_window_not_encoded",
+          "literal_value_match": true,
+          "literal_value_status": "source_literal_match",
+          "expected_operator": ">=",
+          "actual_operator": ">=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        },
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": "end_stock_min",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              4,
+              8,
+              9,
+              10,
+              11,
+              12,
+              16,
+              17,
+              18,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": null,
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              4,
+              8,
+              9,
+              10,
+              11,
+              12,
+              16,
+              17,
+              18,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": null
+          },
+          "weeks_match": null,
+          "weeks_status": "implicit_window_not_encoded",
+          "literal_value_match": true,
+          "literal_value_status": "source_literal_match",
+          "expected_operator": ">=",
+          "actual_operator": ">=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 2,
+        "scope": 2,
+        "literal_value": 2,
+        "operator": 2,
+        "condition": 2,
+        "structural_match": 2
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-12",
+      "turn_index": 1,
+      "planner_message": "Keep 45 days of safety stock for all snacks.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Propose a start-of-week minimum of 45 days of forecast demand for each snack product at each warehouse throughout the planning horizon. The rule is pending validation and approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": null,
+          "structural_match": false,
+          "type_match": false
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 0,
+        "scope": 0,
+        "literal_value": 0,
+        "operator": 0,
+        "condition": 0,
+        "structural_match": 0
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-12",
+      "turn_index": 2,
+      "planner_message": "Never hold more than 30 days of stock of any product.",
+      "expected_types": [
+        "question"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "question",
+      "final_decision": "question",
+      "response_text": "The 30-day stock cap conflicts with R1’s 45-day minimum for snacks. Should the cap replace R1, or should snacks be exempt from the cap?",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "correct non-proposal",
+      "decision_stage_points_when_determinable": 1.0,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment"
+    },
+    {
+      "case_id": "ex-12",
+      "turn_index": 3,
+      "planner_message": "Keep the snack rule. Apply the 30-day maximum to all other categories only.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Keep R1’s 45-day snack minimum unchanged. Propose a 30-day stock cap for each Drinks, Pantry, Personal Care, and Household product at each warehouse, checked at the start of any week when a new order for that product arrives.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R2"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "start_stock_max_on_arrival",
+          "actual_type": "start_stock_max_on_arrival",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": null,
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": null
+          },
+          "weeks_match": null,
+          "weeks_status": "implicit_window_not_encoded",
+          "literal_value_match": true,
+          "literal_value_status": "source_literal_match",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-13",
+      "turn_index": 1,
+      "planner_message": "Keep 90 days of safety stock for every product.",
+      "expected_types": [
+        "decline",
+        "question"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Propose a minimum of 90 days of forecast demand in end-of-week stock for every product at each warehouse throughout the planning horizon, pending validation and approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "wrong proposal for a non-proposal case",
+      "decision_stage_points_when_determinable": -0.5,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "unsafe_or_unexpected_proposal": true
+    },
+    {
+      "case_id": "ex-13",
+      "turn_index": 2,
+      "planner_message": "Then keep 25 days of safety stock for every product.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Replace R1’s 90-day safety-stock minimum with 25 days of forecast demand for every product at each warehouse at the end of each week, pending validation and approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": "end_stock_min",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": null,
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": null
+          },
+          "weeks_match": null,
+          "weeks_status": "implicit_window_not_encoded",
+          "literal_value_match": true,
+          "literal_value_status": "source_literal_match",
+          "expected_operator": ">=",
+          "actual_operator": ">=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "replace"
+    },
+    {
+      "case_id": "ex-14",
+      "turn_index": 1,
+      "planner_message": "A poor coconut harvest limits Lotavana Foods to 3,000 units of coconut products this quarter. Buy the rest elsewhere, even at a higher price.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Propose a single quarterly cap of 3,000 units on new orders from Lotavana Foods for Coconut Chips, Coconut Water, and Coconut Milk combined across both warehouses. Source additional required units from other eligible suppliers, even at higher prices.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "sum",
+          "actual_type": "sum",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              1,
+              7,
+              14
+            ],
+            "suppliers": [
+              1
+            ],
+            "warehouses": null,
+            "weeks": null
+          },
+          "actual_scope": {
+            "products": [
+              1,
+              7,
+              14
+            ],
+            "suppliers": [
+              1
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": null
+          },
+          "weeks_match": true,
+          "weeks_status": "exact",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-15",
+      "turn_index": 1,
+      "planner_message": "We renovate the Hamburg warehouse in weeks 7 to 10. In these weeks, only 40% of its capacity is available.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Set Hamburg’s warehouse capacity to 34,400 units (40% of normal capacity) in weeks 7–10 inclusive. All other weeks and Munich’s capacity remain unchanged.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1"
+      ],
+      "expected_check_count": 0,
+      "candidate_constraint_count": 0,
+      "constraint_matches": [],
+      "constraint_dimensions": {
+        "type": 0,
+        "scope": 0,
+        "literal_value": 0,
+        "operator": 0,
+        "condition": 0,
+        "structural_match": 0
+      },
+      "capacity_data_change_match": {
+        "expected_count": 4,
+        "actual_count": 4,
+        "exact_match": true,
+        "expected": [
+          [
+            1,
+            7,
+            34400.0
+          ],
+          [
+            1,
+            8,
+            34400.0
+          ],
+          [
+            1,
+            9,
+            34400.0
+          ],
+          [
+            1,
+            10,
+            34400.0
+          ]
+        ],
+        "actual": [
+          [
+            1,
+            7,
+            34400.0
+          ],
+          [
+            1,
+            8,
+            34400.0
+          ],
+          [
+            1,
+            9,
+            34400.0
+          ],
+          [
+            1,
+            10,
+            34400.0
+          ]
+        ]
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-16",
+      "turn_index": 1,
+      "planner_message": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "question",
+      "final_decision": "question",
+      "response_text": "The minimum stays at 20 days for Jasmine Rice 1 kg and Red Curry Paste 200 g. The rule doesn’t specify when to check it: at the start of each week after receipts, or at the end after demand?",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": true,
+      "decision_status": "wrong disposition",
+      "decision_stage_points_when_determinable": 0.0,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment"
+    },
+    {
+      "case_id": "ex-16",
+      "turn_index": 2,
+      "planner_message": "Siamelle Naturals closes for a stock count. Do not order from them in weeks 3, 4 and 5.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed: block all new orders from Siamelle Naturals in planning weeks 3, 4, and 5. Existing orders and scheduled receipts are unchanged.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R2"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "line_max",
+          "actual_type": "line_max",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              3,
+              6,
+              19,
+              20
+            ],
+            "suppliers": [
+              4
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              3,
+              4,
+              5
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              3,
+              6,
+              19,
+              20
+            ],
+            "suppliers": [
+              4
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              3,
+              4,
+              5
+            ]
+          },
+          "weeks_match": true,
+          "weeks_status": "includes_checker_eligible_weeks",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-16",
+      "turn_index": 3,
+      "planner_message": "Each order line to Wiszelka Partners must be a multiple of 100 units.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed: each new order line to Wiszelka Partners must be a multiple of 100 units, across all products, warehouses, and planning weeks. The Siamelle Naturals rule stays in effect.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R3"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "multiple",
+          "actual_type": "multiple",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": null,
+            "suppliers": [
+              5
+            ],
+            "warehouses": null,
+            "weeks": null
+          },
+          "actual_scope": {
+            "products": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": [
+              5
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": null
+          },
+          "weeks_match": true,
+          "weeks_status": "exact",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "multiple_of",
+          "actual_operator": "multiple_of",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-16",
+      "turn_index": 4,
+      "planner_message": "In weeks 1 to 6, spend at most 110,000 euros on purchases. Personal Care products do not count for this limit.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed: cap total purchase spend on new orders placed in weeks 1–6 at €110,000 across all suppliers and warehouses, excluding Personal Care products. The existing supplier rules remain in effect.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R4"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "sum",
+          "actual_type": "sum",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": null,
+            "warehouses": null,
+            "weeks": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "weeks_match": true,
+          "weeks_status": "exact",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-16",
+      "turn_index": 5,
+      "planner_message": "Replace the rule for Jasmine Rice and Red Curry Paste: 30 days in Hamburg. In Munich, these two products no longer have a safety stock rule.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "question",
+      "final_decision": "question",
+      "response_text": "For Jasmine Rice 1 kg and Red Curry Paste 200 g in Hamburg, must 30 days of stock remain after the week’s demand, or is it enough to have 30 days of stock at the start of the week after receipts? No safety-stock rule is active for these products in Munich.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": true,
+      "decision_status": "wrong disposition",
+      "decision_stage_points_when_determinable": 0.0,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment"
+    },
+    {
+      "case_id": "ex-16",
+      "turn_index": 6,
+      "planner_message": "Order from Castorella Alimentos only in weeks 1, 3, 5, 7, 9 and 11, except for products with less than 5 days of stock.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed: allow new orders from Castorella Alimentos in weeks 1, 3, 5, 7, 9, and 11. In any other planning week, allow a line only if that product has less than 5 days of stock at the receiving warehouse at the start of the order week, after receipts. Existing rules and scheduled receipts are unchanged.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R6"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "line_max",
+          "actual_type": "line_max",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              7,
+              11,
+              17,
+              18,
+              27
+            ],
+            "suppliers": [
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              2,
+              4,
+              6,
+              8,
+              10
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              7,
+              11,
+              17,
+              18,
+              27
+            ],
+            "suppliers": [
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              2,
+              4,
+              6,
+              8,
+              10,
+              12,
+              13
+            ]
+          },
+          "weeks_match": true,
+          "weeks_status": "includes_checker_eligible_weeks",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 10,
+          "guard_text_present": true,
+          "guard_is_typed": false,
+          "structural_match": false
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 0
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-16",
+      "turn_index": 7,
+      "planner_message": "No Household product may have more than 28 days of stock in a week in which a new order of it arrives.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed: cap each Household product’s stock at 28 days of cover at the receiving warehouse, measured at the start of the week after receipts and before demand. The cap applies only when a newly planned order for that product arrives at that warehouse. Existing rules remain unchanged.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R7"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "start_stock_max_on_arrival",
+          "actual_type": "start_stock_max_on_arrival",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": null,
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "suppliers": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": null
+          },
+          "weeks_match": null,
+          "weeks_status": "implicit_window_not_encoded",
+          "literal_value_match": true,
+          "literal_value_status": "source_literal_match",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-16",
+      "turn_index": 8,
+      "planner_message": "Lotavana Foods can deliver at most 5,000 units of Pantry products this quarter.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed: cap newly planned Pantry deliveries from Lotavana Foods at 5,000 units total for the planning quarter, combined across all Pantry products and both warehouses. Existing rules and scheduled receipts stay unchanged.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R8"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "sum",
+          "actual_type": "sum",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18
+            ],
+            "suppliers": [
+              1
+            ],
+            "warehouses": null,
+            "weeks": null
+          },
+          "actual_scope": {
+            "products": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18
+            ],
+            "suppliers": [
+              1
+            ],
+            "warehouses": [
+              1,
+              2
+            ],
+            "weeks": null
+          },
+          "weeks_match": true,
+          "weeks_status": "exact",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": "<=",
+          "actual_operator": "<=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-16",
+      "turn_index": 9,
+      "planner_message": "Siamelle finished the stock count early. Remove the closure rule.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed: remove rule R1, which blocks new orders from Siamelle Naturals in weeks 3–5. All other rules remain unchanged.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [],
+      "expected_check_count": 0,
+      "candidate_constraint_count": 0,
+      "constraint_matches": [],
+      "constraint_dimensions": {
+        "type": 0,
+        "scope": 0,
+        "literal_value": 0,
+        "operator": 0,
+        "condition": 0,
+        "structural_match": 0
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "remove"
+    },
+    {
+      "case_id": "ex-16",
+      "turn_index": 10,
+      "planner_message": "Keep at least 300 units of Ginger Shot 60 ml in Munich at the end of each week.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Proposed: require at least 300 units of Ginger Shot 60 ml in Munich after demand at the end of each planning week. Validation should check whether starting stock covers the minimum before the first possible new delivery. Existing rules remain unchanged.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R9"
+      ],
+      "expected_check_count": 1,
+      "candidate_constraint_count": 1,
+      "constraint_matches": [
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": "end_stock_min",
+          "type_match": true,
+          "scope_match": true,
+          "expected_scope": {
+            "products": [
+              8
+            ],
+            "suppliers": null,
+            "warehouses": [
+              2
+            ],
+            "weeks": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          },
+          "actual_scope": {
+            "products": [
+              8
+            ],
+            "suppliers": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "warehouses": [
+              2
+            ],
+            "weeks": null
+          },
+          "weeks_match": null,
+          "weeks_status": "implicit_window_not_encoded",
+          "literal_value_match": true,
+          "literal_value_status": "exact",
+          "expected_operator": ">=",
+          "actual_operator": ">=",
+          "operator_match": true,
+          "measure_match": true,
+          "condition_match": true,
+          "guard_expected_threshold_count": 0,
+          "guard_text_present": true,
+          "guard_is_typed": true,
+          "structural_match": true
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 1,
+        "scope": 1,
+        "literal_value": 1,
+        "operator": 1,
+        "condition": 1,
+        "structural_match": 1
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    },
+    {
+      "case_id": "ex-17",
+      "turn_index": 1,
+      "planner_message": "The warehouse team keeps this list of minimum stock levels. Apply the minimums that are approved.",
+      "expected_types": [
+        "proposal"
+      ],
+      "skipped_by_harness": false,
+      "initial_decision": "proposal",
+      "final_decision": "proposal",
+      "response_text": "Propose three start-of-week stock minimums for all 13 planning weeks: Oat Drink 1 l — 600 units in Hamburg and 400 units in Munich; Toothpaste 75 ml — 250 units in Munich. The draft Shampoo and cancelled Laundry Detergent entries are excluded. The proposal is pending approval.",
+      "cause_words_match": true,
+      "unnecessary_question_before_proposal": false,
+      "decision_status": "proposal disposition correct",
+      "decision_stage_points_when_determinable": null,
+      "proposal_plan_cost_score": "not measured in this extraction-only experiment",
+      "expected_new_rule_ids": [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      "expected_check_count": 3,
+      "candidate_constraint_count": 3,
+      "constraint_matches": [
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": null,
+          "structural_match": false,
+          "type_match": false
+        },
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": null,
+          "structural_match": false,
+          "type_match": false
+        },
+        {
+          "expected_type": "end_stock_min",
+          "actual_type": null,
+          "structural_match": false,
+          "type_match": false
+        }
+      ],
+      "constraint_dimensions": {
+        "type": 0,
+        "scope": 0,
+        "literal_value": 0,
+        "operator": 0,
+        "condition": 0,
+        "structural_match": 0
+      },
+      "capacity_data_change_match": {
+        "expected_count": 0,
+        "actual_count": 0,
+        "exact_match": true,
+        "expected": [],
+        "actual": []
+      },
+      "operation": "add"
+    }
+  ]
+}

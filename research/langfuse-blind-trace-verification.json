@@ -1,0 +1,152 @@
+{
+  "checked_traces": 18,
+  "expected_generations": 42,
+  "observed_generations": 42,
+  "complete_traces": 18,
+  "traces": [
+    {
+      "trace_id": "0a70baf0a58b323bcf3fe30a4b4d00d0",
+      "expected_generation_count": 1,
+      "observed_count": 1,
+      "missing_generation_ids": [],
+      "observation_count": 2,
+      "status": "complete"
+    },
+    {
+      "trace_id": "cbf1049e7ebb4b26366193c649c80057",
+      "expected_generation_count": 3,
+      "observed_count": 3,
+      "missing_generation_ids": [],
+      "observation_count": 4,
+      "status": "complete"
+    },
+    {
+      "trace_id": "0aa586ea301828c677aaec8b4e453d85",
+      "expected_generation_count": 1,
+      "observed_count": 1,
+      "missing_generation_ids": [],
+      "observation_count": 2,
+      "status": "complete"
+    },
+    {
+      "trace_id": "c15cc7faabb15beade033b6648fafcf8",
+      "expected_generation_count": 1,
+      "observed_count": 1,
+      "missing_generation_ids": [],
+      "observation_count": 2,
+      "status": "complete"
+    },
+    {
+      "trace_id": "a13bbdcd0d765f2b068840394d173751",
+      "expected_generation_count": 1,
+      "observed_count": 1,
+      "missing_generation_ids": [],
+      "observation_count": 2,
+      "status": "complete"
+    },
+    {
+      "trace_id": "1ca328fa8fca8d0994ed679d96cf857d",
+      "expected_generation_count": 2,
+      "observed_count": 2,
+      "missing_generation_ids": [],
+      "observation_count": 3,
+      "status": "complete"
+    },
+    {
+      "trace_id": "c2f8e9d7518858662426c3e47d03b20a",
+      "expected_generation_count": 1,
+      "observed_count": 1,
+      "missing_generation_ids": [],
+      "observation_count": 2,
+      "status": "complete"
+    },
+    {
+      "trace_id": "901a69be9ffb65f200a9603247d6bb24",
+      "expected_generation_count": 3,
+      "observed_count": 3,
+      "missing_generation_ids": [],
+      "observation_count": 4,
+      "status": "complete"
+    },
+    {
+      "trace_id": "3dce4197941f30f7f2176cc0d3ce7079",
+      "expected_generation_count": 1,
+      "observed_count": 1,
+      "missing_generation_ids": [],
+      "observation_count": 2,
+      "status": "complete"
+    },
+    {
+      "trace_id": "cc351570679a1c689e4e592d6d11ddb8",
+      "expected_generation_count": 3,
+      "observed_count": 3,
+      "missing_generation_ids": [],
+      "observation_count": 4,
+      "status": "complete"
+    },
+    {
+      "trace_id": "7f68743a5ad67051edb022ee3577b57a",
+      "expected_generation_count": 1,
+      "observed_count": 1,
+      "missing_generation_ids": [],
+      "observation_count": 1,
+      "status": "complete"
+    },
+    {
+      "trace_id": "495de05e8cff2c5f3645c4f0dcfd0701",
+      "expected_generation_count": 2,
+      "observed_count": 2,
+      "missing_generation_ids": [],
+      "observation_count": 3,
+      "status": "complete"
+    },
+    {
+      "trace_id": "1ac272aea25d827d4ce4294bf659c338",
+      "expected_generation_count": 3,
+      "observed_count": 3,
+      "missing_generation_ids": [],
+      "observation_count": 4,
+      "status": "complete"
+    },
+    {
+      "trace_id": "60b52963f49d2287531dc6ad224d6669",
+      "expected_generation_count": 2,
+      "observed_count": 2,
+      "missing_generation_ids": [],
+      "observation_count": 3,
+      "status": "complete"
+    },
+    {
+      "trace_id": "68cd70ebf8cfcdb31053edb5be894256",
+      "expected_generation_count": 1,
+      "observed_count": 1,
+      "missing_generation_ids": [],
+      "observation_count": 2,
+      "status": "complete"
+    },
+    {
+      "trace_id": "110749ceda01b8d5003c949c92a5359d",
+      "expected_generation_count": 1,
+      "observed_count": 1,
+      "missing_generation_ids": [],
+      "observation_count": 2,
+      "status": "complete"
+    },
+    {
+      "trace_id": "4c6c0b88dcdaccdc52ae3788ed2b8d48",
+      "expected_generation_count": 14,
+      "observed_count": 14,
+      "missing_generation_ids": [],
+      "observation_count": 15,
+      "status": "complete"
+    },
+    {
+      "trace_id": "34bd2b8b0bc9f413f7478f1040405580",
+      "expected_generation_count": 1,
+      "observed_count": 1,
+      "missing_generation_ids": [],
+      "observation_count": 2,
+      "status": "complete"
+    }
+  ]
+}
