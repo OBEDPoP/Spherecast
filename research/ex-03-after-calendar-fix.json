@@ -1,0 +1,172 @@
+{
+ "summary": {
+  "levels": {
+   "1": {
+    "points": 1.0,
+    "turns": 1
+   }
+  },
+  "main_score": 1.0,
+  "score": 1.0,
+  "turns_not_run": 0
+ },
+ "cases": [
+  {
+   "id": "ex-03",
+   "level": 1,
+   "title": "Minimum stock in units",
+   "turns": [
+    {
+     "say": "We always want at least 500 units of Olive Oil 500 ml in each warehouse at the end of the week.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Maintain at least 500 units of Olive Oil 500 ml in each warehouse at the end of every planning week.. Estimated total cost increases by \u20ac1,583; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of Olive Oil minimum end-of-week stock. The planner now uses 1 active rule(s). Total cost is \u20ac267,006; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Olive Oil minimum end-of-week stock",
+       "description": "Maintain at least 500 units of Olive Oil 500 ml in each warehouse at the end of every planning week.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           17
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [
+           1,
+           2
+          ],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ]
+         },
+         "value": 500.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "The planner requests at least 500 units at the end of the week for this product in each catalog warehouse; apply in every planning week."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "We always want at least 500 units of Olive Oil 500 ml in each warehouse at the end of the week.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "We always want at least 500 units of Olive Oil 500 ml in each warehouse at the end of the week.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cAlways\u201d means all planning weeks in the supplied Q1 2027 horizon (weeks 1\u201313).",
+         "\u201cEach warehouse\u201d refers to both catalog warehouses: Hamburg (ID 1) and Munich (ID 2)."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "We always want at least 500 units of Olive Oil 500 ml in each warehouse at the end of the week.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 500,
+          "unit": "units",
+          "products": [
+           "Olive Oil 500 ml"
+          ],
+          "product_count": 1,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "The planner requests at least 500 units at the end of the week for this product in each catalog warehouse; apply in every planning week."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cAlways\u201d means all planning weeks in the supplied Q1 2027 horizon (weeks 1\u201313).",
+         "\u201cEach warehouse\u201d refers to both catalog warehouses: Hamburg (ID 1) and Munich (ID 2)."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 267005.58,
+      "reference_cost": 266908.11,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 85.6
+  }
+ ]
+}
