@@ -11,6 +11,9 @@ const state = {
   stockSelected: null,
   stockProposal: null,
   stockOfferDraft: null,
+  stockQuestionKey: null,
+  insightConversation: false,
+  shelfSpotQuestion: false,
   stockBusy: false,
   stockError: "",
   view: ["stock", "cockpit", "data", "rules", "documents", "cases", "signals"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "stock",
@@ -86,6 +89,13 @@ function formatValue(value, suffix = "") {
     ? "—" : `${number.format(value)}${suffix}`;
 }
 
+function orderDeadline(parameters) {
+  const estimate = parameters.buffered_restock;
+  if (!estimate) return "—";
+  if (estimate.too_late) return "Standard lead too late";
+  return estimate.order_by || "No order needed";
+}
+
 function stockChart(row) {
   const candidate = state.stockProposal?.key === stockKey(row) ? state.stockProposal.response.candidate_analysis : null;
   const candidateSeries = candidate?.simulation?.series || [];
@@ -121,7 +131,7 @@ function stockComparison(row) {
   if (!comparison) return "";
   const fields = [
     ["Order frequency", "order_count", " orders / 13 weeks"],
-    ["Average stock", "avg_stock", " units"],
+    ["Average warehouse capacity used", "avg_stock", " units"],
     ["Estimated stagnant stock", "stagnant_units", " units"],
     ["Shelf clearance", "clearance_rate", "%"],
     ["Stockout weeks", "stockout_weeks", " weeks"],
@@ -141,7 +151,7 @@ function stockCandidateComparison(row, candidate) {
   if (!before || !after || row.methodology?.current_plan_available === false) return "";
   const fields = [
     ["Order frequency", "order_count", " orders / 13 weeks"],
-    ["Average stock", "avg_stock", " units"],
+    ["Average warehouse capacity used", "avg_stock", " units"],
     ["Estimated stagnant stock", "stagnant_units", " units"],
     ["Shelf clearance", "clearance_rate", "%"],
     ["Stockout weeks", "stockout_weeks", " weeks"],
@@ -149,8 +159,16 @@ function stockCandidateComparison(row, candidate) {
   ];
   const value = (data, key, suffix) => data[key] == null ? "—"
     : `${number.format(Math.round(data[key] * (key === "clearance_rate" ? 100 : 1)))}${suffix}`;
-  return `<div class="comparison-head"><h3>Approved plan vs. candidate</h3><p>Forecast-based product impact of the solver-checked candidate; the candidate is not active yet.</p></div>
+  return `<div class="comparison-head"><h3>Approved plan vs. candidate</h3><p>Forecast-based product impact of the solver-checked candidate; the candidate is not active yet.</p>${capacityChange(before.avg_stock, after.avg_stock)}</div>
     <div class="table-wrap"><table class="data-table comparison-table"><thead><tr><th>Measure</th><th>Approved plan</th><th>Candidate plan · pending</th></tr></thead><tbody>${fields.map(([label, key, suffix]) => `<tr><th scope="row">${label}</th><td>${value(before, key, suffix)}</td><td>${value(after, key, suffix)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+function capacityChange(before, after) {
+  if (before == null || after == null) return "";
+  const units = Math.round(before - after);
+  const change = units === 0 ? "No material change in average capacity used."
+    : `${number.format(Math.abs(units))} units of warehouse capacity ${units > 0 ? "freed" : "used in addition"} on average.`;
+  return `<p><strong>${change}</strong> Ask Agnes to convert units to shelf spots using this product’s units per spot.</p>`;
 }
 
 const offerSteps = [
@@ -193,9 +211,9 @@ function stockDetail(row) {
       <div><span>On hand</span><b>${stockKnown ? formatValue(p.stock_now, " units") : "Missing"}</b></div>
       <div><span>Forecast use / day</span><b>${demandKnown ? formatValue(p.daily_use, " units") : "Missing"}</b></div>
       <div><span>Stock cover</span><b>${stockKnown && demandKnown ? formatValue(p.cover_days, " days") : "—"}</b></div>
-      <div><span>Next suggested order</span><b>${escapeHTML(p.next_order_date || "Not predicted")}</b></div>
-      <div><span>Suggested order arrival</span><b>${escapeHTML(p.next_arrival_date || "Not predicted")}</b></div>
-      <div><span>Next planned arrival</span><b>${escapeHTML(p.current_plan_next_arrival_date || "None recorded")}</b></div>
+      <div><span>Order by · includes 2-day buffer</span><b>${escapeHTML(orderDeadline(p))}</b></div>
+      <div><span>Simulated policy arrival</span><b>${escapeHTML(p.next_arrival_date || "Not predicted")}</b></div>
+      <div><span>Next scheduled arrival</span><b>${escapeHTML(p.next_scheduled_restock_date || "None recorded")}</b></div>
       <div><span>Supplier lead time</span><b>${formatValue(p.lead_time_weeks, " weeks")}</b></div>
       <div><span>Minimum order</span><b>${formatValue(p.minimum_order_quantity, " units")}</b></div>
       <div><span>Shelf life</span><b>${p.shelf_life_days > 0 ? formatValue(p.shelf_life_days, " days") : "Missing"}</b></div>
@@ -204,6 +222,7 @@ function stockDetail(row) {
       <div><span>Suggested order size</span><b>${formatValue(p.suggested_order_qty, " units")}</b></div>
     </div>
     <div class="stock-rule"><b>Current stock rules</b><span>${rules.length ? rules.map(escapeHTML).join(" · ") : "No custom stock rule; approved base plan applies."}</span></div>
+    <div class="stock-rule"><button type="button" class="subtle-button" id="ask-stock-timing">Ask Agnes when to buy</button></div>
     <div class="stock-detail-content">${state.stockBusy ? `<div class="stock-progress" role="status">Checking the planning model… This can take several minutes.</div>` : ""}${row.methodology?.data_status ? `<div class="stock-data-gap"><p>${escapeHTML(row.methodology.data_status)}</p></div>` : ""}${dataForm}
       <div class="requirements"><b>Inputs used</b><div>${requirements || "No input details available."}</div></div>
       ${row.warnings?.length ? `<details class="stock-warnings"><summary>Optional data limitations (${row.warnings.length})</summary><ul>${row.warnings.map((item) => `<li>${escapeHTML(item.question)}</li>`).join("")}</ul></details>` : ""}
@@ -213,6 +232,11 @@ function stockDetail(row) {
       ${stockComparison(row)}
       <p class="stock-method">Clearance is forecast sales divided by available units; stagnant stock is an excess-above-target proxy, not measured shelf age. Predictions use the planning snapshot and supplied forecast.</p>
       ${row.recommendation && !missing ? `<div class="stock-recommendation"><b>Suggested direction</b><p>${escapeHTML(row.recommendation)}</p></div>` : ""}
+      ${p.forecast_reserve_units != null ? `<details class="chart-data"><summary>How Agnes calculated the rule</summary>
+        <p>Forecast use = ${formatValue(p.total_demand)} units ÷ ${formatValue(row.methodology?.horizon_weeks * 7)} days.
+        The safety buffer starts with ${formatValue(p.forecast_reserve_units)} units for demand uncertainty plus ${formatValue(p.delay_reserve_units)} units for a two-day delivery delay, capped at 20% of shelf-life demand.
+        The reorder point adds forecast use during the reference supplier’s lead time. The stock band applies to ${escapeHTML(row.product.name)} in ${escapeHTML(row.warehouse.name)} across suppliers.</p>
+      </details>` : ""}
       ${proposal ? `<div class="stock-proposal"><span class="response-type proposal">Pending approval</span><h3>Review the proposed rule</h3><p>${escapeHTML(proposal.text)}</p>${renderImpact(proposal.impact)}${renderReviewDetails(proposal)}<button class="primary-button" id="approve-stock-rule" ${state.stockBusy ? "disabled" : ""}>${state.stockBusy ? "Applying…" : "Approve rule"}</button><small>Nothing changes until approval.</small></div>` : ""}
       ${state.stockError ? `<div class="stock-error" role="alert">${escapeHTML(state.stockError)}</div>` : ""}
     </div>
@@ -241,11 +265,31 @@ function renderStock() {
       <label><span class="sr-only">Filter by warehouse</span><select id="stock-warehouse" class="select"><option value="all">All warehouses</option>${warehouses.map((name) => `<option value="${escapeHTML(name)}" ${state.stockWarehouse === name ? "selected" : ""}>${escapeHTML(name)}</option>`).join("")}</select></label>
       <label><span class="sr-only">Filter by status</span><select id="stock-status" class="select"><option value="all" ${state.stockStatus === "all" ? "selected" : ""}>All statuses</option><option value="risk" ${state.stockStatus === "risk" ? "selected" : ""}>Needs attention</option><option value="incomplete" ${state.stockStatus === "incomplete" ? "selected" : ""}>Needs data</option><option value="healthy" ${state.stockStatus === "healthy" ? "selected" : ""}>On track</option></select></label></div>
       <p class="stock-table-hint">Scroll the table sideways for more measures and rules.</p>
-      <div class="table-wrap stock-table-wrap"><table class="data-table stock-table"><thead><tr><th>Product / warehouse</th><th>On hand</th><th>Use / day</th><th>Cover</th><th>Suggested order</th><th>Predicted arrival</th><th>Current stock rule</th><th>Status</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>
-      ${rows.map((row) => { const p = row.parameters || {}; const key = stockKey(row); const stockMissing = (row.requirements || []).find((item) => item.field === "stock")?.ok === false; const forecastMissing = (row.requirements || []).find((item) => item.field === "forecast")?.ok === false; const blocked = !row.missing?.length && (row.methodology?.draft_pending || insights.plan_status === "unavailable"); return `<tr class="${selected && stockKey(selected) === key ? "is-selected" : ""}"><td><button class="stock-product" data-stock-select="${key}"><b>${escapeHTML(row.product.name)}</b><small>${escapeHTML(row.warehouse.name)} · ${escapeHTML(row.product.category || "Uncategorized")} · ${stockStatus(row.status)}</small></button></td><td>${stockMissing ? "Missing" : formatValue(p.stock_now)}</td><td>${forecastMissing ? "Missing" : formatValue(p.daily_use)}</td><td>${stockMissing || forecastMissing ? "—" : formatValue(p.cover_days, " d")}</td><td>${escapeHTML(p.next_order_date || "—")}</td><td>${escapeHTML(p.next_arrival_date || "—")}</td><td class="stock-rule-cell">${escapeHTML((row.active_rule_names || []).join(", ") || "Base plan")}</td><td><span class="stock-status ${escapeHTML(row.status)}">${stockStatus(row.status)}</span></td><td><button class="${row.missing?.length || blocked ? "subtle-button" : "primary-button"} stock-action" data-stock-action="${key}" ${state.stockBusy || state.busy || blocked ? "disabled" : ""}>${row.missing?.length ? row.missing[0].submittable === false ? "View missing data" : "Submit data" : blocked ? "Awaiting data" : "Improve"}</button></td></tr>`; }).join("") || `<tr><td colspan="9" class="stock-empty">No products match these filters. Try another search or warehouse.</td></tr>`}
+      <div class="table-wrap stock-table-wrap"><table class="data-table stock-table"><thead><tr><th>Product / warehouse</th><th>On hand</th><th>Use / day</th><th>Cover</th><th>Order by*</th><th>Predicted arrival</th><th>Current stock rule</th><th>Status</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>
+      ${rows.map((row) => {
+        const p = row.parameters || {};
+        const key = stockKey(row);
+        const stockMissing = (row.requirements || []).find((item) => item.field === "stock")?.ok === false;
+        const forecastMissing = (row.requirements || []).find((item) => item.field === "forecast")?.ok === false;
+        const missing = row.missing?.[0];
+        const blocked = !missing && (row.methodology?.draft_pending || insights.plan_status === "unavailable");
+        const action = missing ? (missing.submittable === false ? "View missing data" : "Submit data")
+          : blocked ? "Awaiting data" : "Improve";
+        return `<tr class="${selected && stockKey(selected) === key ? "is-selected" : ""}">
+          <td><button class="stock-product" data-stock-select="${key}"><b>${escapeHTML(row.product.name)}</b><small>${escapeHTML(row.warehouse.name)} · ${escapeHTML(row.product.category || "Uncategorized")} · ${stockStatus(row.status)}</small></button></td>
+          <td>${stockMissing ? "Missing" : formatValue(p.stock_now)}</td>
+          <td>${forecastMissing ? "Missing" : formatValue(p.daily_use)}</td>
+          <td>${stockMissing || forecastMissing ? "—" : formatValue(p.cover_days, " d")}</td>
+          <td>${escapeHTML(orderDeadline(p))}</td>
+          <td>${escapeHTML(p.next_arrival_date || "—")}</td>
+          <td class="stock-rule-cell">${escapeHTML((row.active_rule_names || []).join(", ") || "Base plan")}</td>
+          <td><span class="stock-status ${escapeHTML(row.status)}">${stockStatus(row.status)}</span></td>
+          <td><button class="${missing || blocked ? "subtle-button" : "primary-button"} stock-action" data-stock-action="${key}" ${state.stockBusy || state.busy || blocked ? "disabled" : ""}>${action}</button></td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="9" class="stock-empty">No products match these filters. Try another search or warehouse.</td></tr>`}
       </tbody></table></div></section>
     ${selected ? stockDetail(selected) : `<div class="empty-state"><b>No product data available</b>Load products and forecasts to begin.</div>`}
-    <p class="stock-disclaimer">Planning snapshot, not live stock. Dates and use are forecast estimates. Proposed comparisons are illustrative; a rule is active only after approval.</p>`;
+    <p class="stock-disclaimer">*Order deadlines include a two-day delivery buffer. Stock is a planning snapshot; usage, dates and capacity are estimates. Rules take effect after approval.</p>`;
 }
 
 function renderCockpit() {
@@ -355,7 +399,9 @@ function renderReviewDetails(response) {
   const requestRow = request ? `<tr><th>Exact request</th><td>${escapeHTML(request)}</td></tr>` : "";
   const requesterRow = source.requested_by ? `<tr><th>Requested by</th><td>${escapeHTML(source.requested_by)} <span class="unverified-pill">unverified</span></td></tr>` : "";
   const approverRow = rule.approved_by ? `<tr><th>Approved by</th><td>${escapeHTML(rule.approved_by)} <span class="unverified-pill">unverified</span></td></tr>` : "";
-  const table = [requestRow, requesterRow, approverRow, ...sourceRows, ...evidenceRows, ...dataRows, ...changeRows, ...assumptionsRows, validationRow].filter(Boolean).join("");
+  const space = review.space_comparison;
+  const capacityRow = space ? `<tr><th>Capacity at approval</th><td>${capacityChange(space.before?.avg_stock, space.after?.avg_stock)}</td></tr>` : "";
+  const table = [requestRow, requesterRow, approverRow, capacityRow, ...sourceRows, ...evidenceRows, ...dataRows, ...changeRows, ...assumptionsRows, validationRow].filter(Boolean).join("");
   return table ? `<details class="review-details"><summary>Why this suggestion?</summary><div class="review-table-wrap"><table class="review-table"><tbody>${table}</tbody></table></div></details>` : "";
 }
 
@@ -466,6 +512,11 @@ $("#chat-toggle")?.addEventListener("click", () => {
   $("#chat-toggle").setAttribute("aria-expanded", String(open));
 });
 
+function openAgnes() {
+  $(".assistant-panel").classList.add("open");
+  $("#chat-toggle").setAttribute("aria-expanded", "true");
+}
+
 function bindViewActions() {
   $$("[data-view]", viewRoot).forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
   $("[data-action='refresh']", viewRoot)?.addEventListener("click", refreshAll);
@@ -493,7 +544,7 @@ function bindViewActions() {
     if (!row) return;
     selectStock(stockKey(row));
     if (!row.missing?.length) improveStock(row);
-    else $("#stock-data-value", viewRoot)?.focus();
+    else askAgnes(`What data is missing for ${row.product.name} in ${row.warehouse.name}?`);
   }));
   $("#stock-data-form", viewRoot)?.addEventListener("submit", submitStockData);
   $("#stock-data-back", viewRoot)?.addEventListener("click", () => {
@@ -503,6 +554,10 @@ function bindViewActions() {
     $("#stock-data-value", viewRoot)?.focus();
   });
   $("#approve-stock-rule", viewRoot)?.addEventListener("click", approveStockRule);
+  $("#ask-stock-timing", viewRoot)?.addEventListener("click", () => {
+    const row = (state.insights?.products || []).find((item) => stockKey(item) === state.stockSelected);
+    if (row) askAgnes(`When should I buy ${row.product.name} in ${row.warehouse.name}?`);
+  });
   $("#table-select", viewRoot)?.addEventListener("change", (event) => {
     state.table = event.target.value;
     state.offset = 0;
@@ -542,39 +597,18 @@ function clearApprovalButtons() {
 }
 
 async function improveStock(row) {
-  if (state.stockBusy || state.busy) return;
-  state.stockBusy = true;
-  state.stockError = "";
-  state.stockProposal = null;
-  clearApprovalButtons();
-  render();
-  try {
-    const response = await request("/insights/improve", {
-      method: "POST",
-      body: JSON.stringify({ product_id: row.product.id, warehouse_id: row.warehouse.id }),
-    });
-    if (response.type !== "proposal") {
-      state.stockError = response.text || "The improvement could not be proposed.";
-    } else {
-      state.stockProposal = { key: stockKey(row), response };
-      toast("Candidate ready for review. The approved plan has not changed.");
-    }
-  } catch (error) {
-    state.stockError = error.message;
-  } finally {
-    state.stockBusy = false;
-    render();
-    $("#stock-detail", viewRoot)?.focus({ preventScroll: true });
-  }
+  await askAgnes(`Improve the buying plan for ${row.product.name} in ${row.warehouse.name}.`);
 }
 
-async function submitStockData(event) {
-  event.preventDefault();
+async function submitStockData(event, answer) {
+  event?.preventDefault();
   if (state.stockBusy || state.busy) return;
   const row = (state.insights?.products || []).find((item) => stockKey(item) === state.stockSelected);
   const missing = row?.missing?.[0];
   if (!missing) return;
-  const value = $("#stock-data-value", viewRoot).value;
+  const value = answer ?? $("#stock-data-value", viewRoot).value;
+  addMessage("user", missing.field === "offers" && state.stockOfferDraft.step === 0
+    ? (missing.suppliers.find((supplier) => String(supplier.id) === value)?.name || value) : value);
   const payload = {
     product_id: row.product.id, warehouse_id: row.warehouse.id,
     supplier_id: missing.supplier_id, field: missing.field, value,
@@ -586,7 +620,7 @@ async function submitStockData(event) {
     if (draft.step < offerSteps.length - 1) {
       draft.step += 1;
       render();
-      $("#stock-data-value", viewRoot)?.focus();
+      addMessage("assistant", offerSteps[draft.step].label, { type: "question" });
       return;
     }
     Object.assign(payload, {
@@ -607,16 +641,40 @@ async function submitStockData(event) {
     clearApprovalButtons();
     if (!result.next_question && state.stockStatus === "incomplete") state.stockStatus = "all";
     await refreshAll();
-    toast(result.status === "pending_verification"
-      ? "Detail saved as a draft. Complete the remaining inputs before it can be applied."
-      : "Detail saved. The plan and product analysis were updated.");
+    const nextRow = (state.insights?.products || []).find((item) => stockKey(item) === stockKey(row));
+    const next = result.next_question;
+    state.stockQuestionKey = next && next.submittable !== false ? stockKey(row) : null;
+    addMessage("assistant", next?.question || (result.status === "pending_verification"
+      ? "I’ve saved that detail as a draft. I still need missing inputs elsewhere before I can verify the updated plan."
+      : "That detail is saved and verified. I can now check an improvement for this product."),
+    { type: next ? "question" : "answer", stockRow: nextRow, mayImprove: !next && result.status === "ok" });
   } catch (error) {
     state.stockError = error.message;
+    addMessage("assistant", `I couldn’t save that detail. ${error.message}`, { type: "data_gap" });
   } finally {
     state.stockBusy = false;
     render();
     $("#stock-detail", viewRoot)?.focus({ preventScroll: true });
   }
+}
+
+async function askAgnes(text) {
+  openAgnes();
+  const input = $("#chat-input");
+  input.value = text;
+  await sendChat(null, "insights");
+}
+
+function chatStockAnswer(text) {
+  const row = (state.insights?.products || []).find((item) => stockKey(item) === state.stockQuestionKey);
+  const missing = row?.missing?.[0];
+  if (!missing || missing.submittable === false) return null;
+  const supplierStep = missing.field === "offers" && (state.stockOfferDraft?.step || 0) === 0;
+  const supplier = supplierStep && missing.suppliers?.find((item) => item.name.toLowerCase() === text.toLowerCase());
+  const numberAnswer = text.match(/^(\d+(?:[.,]\d+)?)(?:\s*(?:days?|weeks?|units?|euros?))?\.?$/i);
+  const value = supplierStep ? supplier && String(supplier.id) : numberAnswer?.[1].replace(",", ".");
+  if (!value) return null;
+  return { row, value };
 }
 
 async function approveStockRule() {
@@ -636,7 +694,7 @@ async function approveStockRule() {
     state.stockProposal = null;
     clearApprovalButtons();
     await refreshAll();
-    toast(plan.explanation || "Rule approved and plan updated.");
+    addMessage("assistant", plan.explanation || "Rule approved and plan updated.", { type: "answer" });
   } catch (error) {
     state.stockError = error.message;
   } finally {
@@ -692,11 +750,30 @@ function addMessage(role, text, response = null, files = []) {
     const operation = response?.rule?.operation || response?.rule?.review?.operation || "add";
     const approveLabel = operation === "remove" ? "Approve removal" : operation === "replace" ? "Approve replacement" : "Approve rule";
     wrapper.innerHTML = `<div class="message-avatar"><span class="agnes-orb"></span></div><div class="message-body"><div class="message-name">Agnes <span>NOW</span></div><p>${escapeHTML(text)}</p>${response ? `<span class="response-type ${escapeHTML(response.type)}">${escapeHTML(response.type.replaceAll("_", " "))}</span>` : ""}${files.length ? `<div class="message-files">Files: ${files.map((file) => escapeHTML(file.name)).join(", ")}</div>` : ""}${renderImpact(response?.impact)}${renderReviewDetails(response)}<div class="message-meta">${response?.type === "decline" ? "No plan changes made" : response?.type === "scenario" ? "Temporary preview · not active" : "Planner interface identity unverified"}</div>${response?.type === "proposal" ? `<div class="approve-inline"><button class="primary-button approve-message">${approveLabel}</button><small>Plan stays unchanged until approval.</small></div>` : ""}${response?.type === "scenario" ? `<div class="approve-inline"><button class="primary-button propose-scenario">Propose this rule</button><small>Then approve it to change the active plan.</small></div>` : ""}</div>`;
+    if (response?.stockRow) {
+      const button = document.createElement("button");
+      button.className = "subtle-button chat-stock-link";
+      button.textContent = response.mayImprove ? "Check an improvement"
+        : response.type === "data_gap" ? "Open data entry" : "View stock chart";
+      button.addEventListener("click", () => {
+        showStockRow(response.stockRow);
+        if (response.mayImprove) improveStock(response.stockRow);
+        else {
+          closeAgnes();
+          $("#stock-data-value", viewRoot)?.focus();
+        }
+      });
+      $(".message-body", wrapper).append(button);
+    }
     $(".approve-message", wrapper)?.addEventListener("click", async (event) => {
-      event.currentTarget.disabled = true;
-      event.currentTarget.textContent = "Applying…";
+      const button = event.currentTarget;
+      button.disabled = true;
+      button.textContent = "Applying…";
       try {
-        const plan = await request("/approve", { method: "POST", body: "{}" });
+        const plan = await request("/approve", {
+          method: "POST",
+          body: JSON.stringify(response.proposal_id ? { proposal_id: response.proposal_id } : {}),
+        });
         if (plan.status === "no_pending_proposal") throw new Error("This proposal is no longer pending. Request a new proposal.");
         clearApprovalButtons();
         state.stockProposal = null;
@@ -704,8 +781,8 @@ function addMessage(role, text, response = null, files = []) {
         addMessage("assistant", plan.explanation || "The approved rule was applied.", { type: "answer" });
         toast("Approved. The planner returned an updated plan.");
       } catch (error) {
-        event.currentTarget.disabled = false;
-        event.currentTarget.textContent = "Approve rule";
+        button.disabled = false;
+        button.textContent = approveLabel;
         toast(error.message);
       }
       render();
@@ -726,6 +803,7 @@ function addMessage(role, text, response = null, files = []) {
   }
   messagesRoot.append(wrapper);
   messagesRoot.scrollTop = messagesRoot.scrollHeight;
+  return wrapper;
 }
 
 function readAsBase64(file) {
@@ -737,39 +815,76 @@ function readAsBase64(file) {
   });
 }
 
-async function sendChat(event) {
+function insightIntent(text) {
+  if (/^(keep|set|cap|limit|ban|apply|add|change|replace|remove|never|require|use only|don.t order)\b/i.test(text)) return false;
+  return /\b(stock|restock|reorder|order|buy|on hand|space|shelf (?:spots?|life)|lead time|consumption|usage|improve|forecast|delivery|how many units)\b/i.test(text)
+    && /^(what|when|why|how|where|which|is|are|do|can|could|show|tell|check|improve|help|next|current)\b/i.test(text);
+}
+
+function showStockRow(row) {
+  state.stockWarehouse = "all";
+  state.stockStatus = "all";
+  state.stockSearch = "";
+  setView("stock");
+  selectStock(stockKey(row));
+}
+
+function closeAgnes() {
+  $(".assistant-panel").classList.remove("open");
+  $("#chat-toggle").setAttribute("aria-expanded", "false");
+}
+
+async function sendChat(event, forcedMode) {
   event?.preventDefault();
   if (state.busy || state.stockBusy) return;
   const input = $("#chat-input");
   const text = input.value.trim();
-  const mode = $("#mode-select").value;
-  const selected = [...$("#file-input").files];
+  const mode = forcedMode || $("#mode-select").value;
+  const selected = forcedMode ? [] : [...$("#file-input").files];
   if (!text && selected.length === 0) return;
+  const answer = !forcedMode && selected.length === 0 && ["auto", "insights"].includes(mode) ? chatStockAnswer(text) : null;
+  if (answer) {
+    showStockRow(answer.row);
+    input.value = "";
+    await submitStockData(null, answer.value);
+    input.focus();
+    return;
+  }
+  const warehouseReply = (state.insights?.products || []).some((row) =>
+    row.warehouse.name.toLowerCase() === text.toLowerCase().replace(/[.!?]$/, ""));
+  const stockRequest = mode === "insights" || (mode === "auto" && !selected.length &&
+    (insightIntent(text) || (state.insightConversation &&
+      (warehouseReply || (state.shelfSpotQuestion && /^\d+(?:\s+units?)?\.?$/i.test(text))
+        || /^(and\b|what about\b|in\b)|\b(?:shelf )?spots?\b/i.test(text)))));
   state.busy = true;
-  state.stockProposal = null;
-  clearApprovalButtons();
+  if (!stockRequest || /\b(improve|fix|optimise|optimize)\b/i.test(text)) {
+    state.stockProposal = null;
+    clearApprovalButtons();
+  }
   $(".send-button").disabled = true;
   input.value = "";
   $("#file-label").textContent = "Attach file";
   addMessage("user", text || "Please review the attached file.", null, selected);
+  const progress = addMessage("assistant", "I’m checking that now…");
   try {
     const files = await Promise.all(selected.map(readAsBase64));
-    const route = mode === "preview" ? "/scenario" : mode === "insights" ? "/insights/chat" : "/message";
+    const route = mode === "preview" ? "/scenario" : stockRequest ? "/insights/chat" : "/message";
     const response = await request(route, { method: "POST", body: JSON.stringify({ text, files }) });
-    addMessage("assistant", response.text || "The service returned no message.", response);
-    const stockRow = response.analysis || response.insight_products?.[0];
-    if (mode === "insights" && stockRow) {
-      state.stockWarehouse = "all";
-      state.stockStatus = "all";
-      state.stockSearch = "";
-      state.stockSelected = stockKey(stockRow);
+    progress.remove();
+    const stockRow = response.analysis || (response.insight_products?.length === 1 ? response.insight_products[0] : null);
+    state.insightConversation = stockRequest;
+    state.shelfSpotQuestion = Boolean(stockRequest && response.needs_shelf_spot_size);
+    const gap = response.missing || response.next_question;
+    state.stockQuestionKey = stockRequest && stockRow && gap && gap.submittable !== false ? stockKey(stockRow) : null;
+    addMessage("assistant", response.text || "The service returned no message.", { ...response, stockRow });
+    if (stockRequest && stockRow) {
       if (response.type === "proposal") {
-        state.stockProposal = { key: state.stockSelected, response };
-        // The stock dashboard shows the candidate chart and owns its approval.
-        clearApprovalButtons();
+        state.stockProposal = { key: stockKey(stockRow), response };
       }
-      setView("stock");
-      $("#stock-detail", viewRoot)?.scrollIntoView({ block: "start" });
+      showStockRow(stockRow);
+      if (gap?.field === "offers" && gap.submittable !== false) {
+        addMessage("assistant", `Which supplier offers this product? ${gap.suppliers.map((supplier) => supplier.name).join(", ")}.`, { type: "question" });
+      }
     }
     if (response.type === "proposal" || response.type === "scenario") {
       const currentRules = await request("/rules");
@@ -778,6 +893,7 @@ async function sendChat(event) {
       $("#rule-count-nav").textContent = String(state.rules.length);
     }
   } catch (error) {
+    progress.remove();
     addMessage("assistant", `I could not send that request: ${error.message}`);
   } finally {
     state.busy = false;
@@ -794,6 +910,9 @@ async function resetConversation() {
     state.stockProposal = null;
     state.stockError = "";
     state.stockOfferDraft = null;
+    state.stockQuestionKey = null;
+    state.insightConversation = false;
+    state.shelfSpotQuestion = false;
     messagesRoot.innerHTML = `<div class="message assistant-message"><div class="message-avatar"><span class="agnes-orb"></span></div><div class="message-body"><div class="message-name">Agnes <span>NOW</span></div><p>New challenge session started. Send a planning request or attach a policy; I’ll show the rule and plan impact before approval.</p><div class="message-meta">Local challenge workspace</div></div></div>`;
     await refreshAll();
   } catch (error) {
@@ -811,6 +930,7 @@ $("#file-input").addEventListener("change", (event) => {
   $("#file-label").textContent = files.length ? `${files.length} file${files.length === 1 ? "" : "s"} selected` : "Attach file";
 });
 $("#clear-chat").addEventListener("click", resetConversation);
+$("#close-agnes").addEventListener("click", closeAgnes);
 $$('.suggestion').forEach((button) => button.addEventListener("click", () => {
   $("#chat-input").value = button.dataset.prompt;
   $("#chat-input").focus();

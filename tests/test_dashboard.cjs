@@ -5,6 +5,10 @@ const vm = require("node:vm");
 
 const element = {
   addEventListener() {},
+  setAttribute() {},
+  append() {},
+  remove() {},
+  files: [],
   focus() {},
   scrollIntoView() {},
   querySelector: () => element,
@@ -12,7 +16,7 @@ const element = {
   classList: { toggle() {}, add() {}, remove() {} },
 };
 const context = vm.createContext({
-  document: { querySelector: () => element, querySelectorAll: () => [] },
+  document: { querySelector: () => element, querySelectorAll: () => [], createElement: () => element },
   location: { hash: "" },
   history: { replaceState() {} },
   window: { setTimeout, clearTimeout },
@@ -90,21 +94,26 @@ test("candidate chart uses the solver plan, not the hypothetical policy", () => 
   assert.match(chart, />31<\/td>/);
 });
 
-test("improve creates a pending proposal for the selected product and warehouse", async () => {
+test("improve starts a scoped conversation and displays the pending proposal", async () => {
   let call;
-  context.fetch = async (path, options) => {
-    call = { path, body: JSON.parse(options.body) };
+  context.fetch = async (path, options = {}) => {
+    if (path === "/insights/chat") call = { path, body: JSON.parse(options.body) };
     return {
       ok: true,
       headers: { get: () => "application/json" },
-      json: async () => ({ type: "proposal", text: "Candidate rule" }),
+      json: async () => (path === "/insights/chat" ? { type: "proposal", text: "Candidate rule", analysis: row } : {}),
     };
   };
   await vm.runInContext("improveStock(fixture.products[0])", context);
-  assert.equal(call.path, "/insights/improve");
-  assert.equal(call.body.product_id, 1);
-  assert.equal(call.body.warehouse_id, 1);
+  assert.equal(call.path, "/insights/chat");
+  assert.match(call.body.text, /Improve .+ Test <product> in Hamburg/);
   assert.equal(vm.runInContext("state.stockProposal.response.type", context), "proposal");
+});
+
+test("natural stock questions use the assistant and explicit rules stay with the rule interpreter", () => {
+  assert.equal(vm.runInContext('insightIntent("When should I buy Olive Oil?")', context), true);
+  assert.equal(vm.runInContext('insightIntent("What is current stock?")', context), true);
+  assert.equal(vm.runInContext('insightIntent("Keep 30 days of safety stock for drinks")', context), false);
 });
 
 test("supplier offer details are collected one at a time", async () => {

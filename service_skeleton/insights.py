@@ -17,6 +17,7 @@ from pathlib import Path
 import planner
 
 SAFETY_Z = 1.65
+DELIVERY_BUFFER_DAYS = 2
 MAX_TARGET_COVER_DAYS = 45.0
 DEFAULT_CYCLE_DAYS = 28.0
 REMAINING_STOCK_VALUE = 0.8
@@ -196,6 +197,27 @@ def _project_no_new_orders(demand: list[int], stock: int, open_arrivals: dict[in
         "short_week": short_week,
         "lost_units": sum(lost_series),
     }
+
+
+def buffered_restock(start: date, demand: list[int], stock: int, inbound: dict[int, int], lead_days: int) -> dict:
+    """Estimate the first shortage day with committed receipts and evenly spread weekly demand."""
+    buffer_days = DELIVERY_BUFFER_DAYS
+    # Work in sevenths of a unit so a zero balance is not rounded into a shortage.
+    balance = stock * 7
+    for week, units in enumerate(demand):
+        balance += inbound.get(week + 1, 0) * 7
+        for day in range(7):
+            balance -= units
+            if balance < 0:
+                offset = week * 7 + day
+                order_offset = offset - lead_days - buffer_days
+                return {
+                    "buffer_days": buffer_days,
+                    "shortage_date": (start + timedelta(days=offset)).isoformat(),
+                    "order_by": (start + timedelta(days=order_offset)).isoformat() if order_offset >= 0 else None,
+                    "too_late": order_offset < 0,
+                }
+    return {"buffer_days": buffer_days, "shortage_date": None, "order_by": None, "too_late": False}
 
 
 def _simulate(
@@ -519,6 +541,10 @@ def analyze_product(
             "shelf_life_days": shelf_life,
             "lead_time_weeks": primary["LeadTimeWeeks"] if primary else None,
             "lead_time_days": (primary["LeadTimeWeeks"] * 7) if primary else None,
+            "buffered_restock": (
+                buffered_restock(data.planning_start, demand, stock_now, open_arrivals, primary["LeadTimeWeeks"] * 7)
+                if primary and stock_known and not forecast_incomplete else None
+            ),
             "minimum_order_quantity": primary["MinOrderQuantity"] if primary else None,
             "price": primary["Price"] if primary else None,
             "supplier": primary["SupplierName"] if primary else None,
@@ -659,10 +685,12 @@ def analyze_product(
     shortage_cost = float(product.get("shortage_cost") or 0)
     sigma = statistics.pstdev(demand) if len(demand) > 1 else 0.0
     floor_safety_days = _clamp(math.ceil(lead_days * 0.5), 3, 14)
-    safety_units = max(
+    forecast_reserve = max(
         math.ceil(floor_safety_days * daily_use),
         math.ceil(SAFETY_Z * sigma * math.sqrt(max(1, lead_weeks))),
     )
+    delay_reserve = math.ceil(DELIVERY_BUFFER_DAYS * daily_use)
+    safety_units = forecast_reserve + delay_reserve
     if shelf_life > 0:
         safety_units = min(safety_units, math.ceil(shelf_life * 0.2 * daily_use))
     safety_days = (safety_units / daily_use) if daily_use else 0.0
@@ -775,6 +803,8 @@ def analyze_product(
     base["parameters"].update({
         "safety_days": round(safety_days, 1),
         "safety_units": int(safety_units),
+        "forecast_reserve_units": forecast_reserve,
+        "delay_reserve_units": delay_reserve,
         "reorder_point_units": int(reorder_point),
         "target_cover_days": round(target_cover, 1),
         "target_units": int(target_units),
@@ -908,6 +938,8 @@ def build_improvement_rule(analysis: dict) -> dict:
             "The hypothetical baseline assumes a 28-day order cycle because order history is insufficient."
         ),
         f"Shelf life is {parameters['shelf_life_days']:g} days; the proposed cap is {max_stock_days:g} days.",
+        "The stock rule applies to this product in this warehouse across suppliers. "
+        "The reference supplier informs the calculation, but the rule does not require buying from it.",
     ]
     evidence = [
         {
@@ -954,7 +986,7 @@ def build_improvement_rule(analysis: dict) -> dict:
                 "operator": ">=",
                 "exception_stock_below_days": None,
                 "explanation": (
-                    "Safety stock covers forecast error during the supplier lead time."
+                    "Safety stock adds a two-day delivery reserve to forecast variability before applying the shelf-life cap."
                 ),
             },
             {
@@ -989,8 +1021,14 @@ def build_improvement_rule(analysis: dict) -> dict:
                     "unit": "days",
                     "products": [product["name"]],
                     "warehouses": [warehouse["name"]],
+                    "suppliers": ["All suppliers for this warehouse stock pool"],
                     "weeks": [],
-                    "source_explanation": analysis["recommendation"],
+                    "source_explanation": (
+                        f"Forecast reserve {parameters['forecast_reserve_units']:,} units + "
+                        f"two-day delivery reserve {parameters['delay_reserve_units']:,} units, "
+                        f"capped at 20% of shelf-life demand; target {parameters['safety_units']:,} units."
+                        if "forecast_reserve_units" in parameters else analysis["recommendation"]
+                    ),
                 },
                 {
                     "rule": "Maximum stock on arrival",
@@ -998,10 +1036,11 @@ def build_improvement_rule(analysis: dict) -> dict:
                     "unit": "days",
                     "products": [product["name"]],
                     "warehouses": [warehouse["name"]],
+                    "suppliers": ["All suppliers for this warehouse stock pool"],
                     "weeks": [],
                     "source_explanation": (
-                        f"Target cover {parameters['target_cover_days']:g} days plus one week, "
-                        f"subject to the safety stock minimum."
+                        f"Target cover {parameters['target_cover_days']:g} days plus one week, capped at 80% "
+                        "of shelf life, with a minimum of safety stock plus one day."
                     ),
                 },
             ],

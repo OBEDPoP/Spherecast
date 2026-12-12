@@ -26,6 +26,40 @@ def offer():
 
 
 class InsightsTests(unittest.TestCase):
+    def test_buffered_restock_counts_open_deliveries_and_does_not_backdate_orders(self):
+        start = planner.date(2027, 1, 4)
+        estimate = insights.buffered_restock(start, [70, 70, 70], 100, {2: 30}, 7)
+        self.assertEqual(estimate, {
+            "buffer_days": 2, "shortage_date": "2027-01-17",
+            "order_by": "2027-01-08", "too_late": False,
+        })
+        urgent = insights.buffered_restock(start, [70, 70], 40, {}, 7)
+        self.assertTrue(urgent["too_late"])
+        self.assertIsNone(urgent["order_by"])
+        self.assertIsNone(insights.buffered_restock(start, [70], 70, {}, 7)["shortage_date"])
+
+    def test_restock_conversation_remembers_scope_and_uses_supplied_shelf_capacity(self):
+        data = tiny_planner_data()
+        data.products[1]["name"] = "Olive Oil 500 ml"
+        data.warehouses[2] = {"name": "Other Warehouse", "capacity": 1000}
+        data.stock[1, 1] = 160
+        row = insights.analyze_product(data, 1, 1, [offer()], [])
+        row["simulation"]["baseline"]["avg_stock"] = 120
+        row["simulation"]["improved"]["avg_stock"] = 90
+        state = server.State()
+        with patch.object(server.planner, "load_data", return_value=data), \
+             patch.object(server, "insights_product", return_value={"products": [row]}):
+            first = server.handle_insight_chat(state, "When should I buy Olive Oil?")
+            self.assertEqual(first["type"], "question")
+            response = server.handle_insight_chat(state, "Test Warehouse")
+            self.assertIn("Test Supplier", response["text"])
+            self.assertIn("2 extra days", response["text"])
+            self.assertIn("365 days", response["text"])
+            self.assertTrue(response["needs_shelf_spot_size"])
+            converted = server.handle_insight_chat(state, "10")
+            self.assertIn("3.0 shelf-spot equivalents freed", converted["text"])
+            self.assertFalse(converted["needs_shelf_spot_size"])
+
     def test_all_product_warehouse_pairs_and_missing_values(self):
         data = tiny_planner_data()
         data.warehouses[2] = {"name": "Other", "capacity": 1000, "capacity_by_week": {}}
@@ -93,7 +127,7 @@ class InsightsTests(unittest.TestCase):
         rule = insights.build_improvement_rule(row)
         self.assertEqual(rule["status"], "pending_approval")
         self.assertIn("assumes a 28-day", " ".join(rule["source"]["assumptions"]))
-        self.assertEqual(rule["review"]["matched_data"][0]["source_explanation"], row["recommendation"])
+        self.assertIn("two-day delivery reserve", rule["review"]["matched_data"][0]["source_explanation"])
         self.assertEqual(row["parameters"]["suggested_order_qty"], row["simulation"]["improved"]["orders"][0]["units"])
 
     def test_improvement_is_pending_and_candidate_chart_uses_candidate_orders(self):

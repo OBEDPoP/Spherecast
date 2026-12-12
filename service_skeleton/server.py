@@ -135,6 +135,9 @@ class State:
         self.session_id = None
         self.insights_overrides = []
         self.insights_drafts = []
+        self.insight_scope = (None, None)
+        self.insight_followup = ""
+        self.shelf_spot_sizes = {}
         self._lock = threading.RLock()
 
     def reset(self):
@@ -143,6 +146,9 @@ class State:
         self.history, self.audit = [], []
         self.insights_overrides = []
         self.insights_drafts = []
+        self.insight_scope = (None, None)
+        self.insight_followup = ""
+        self.shelf_spot_sizes = {}
         self.session_id = f"spherecast-{uuid.uuid4().hex}"
         if self.basic_plan is None:
             self.basic_plan = _initial_plan(self.rules)
@@ -803,10 +809,18 @@ def _propose_improvement_locked(product_id: int, warehouse_id: int, *, request_t
     candidate_analysis = insights.analyze_product(
         data, product_id, warehouse_id, offers, history, STATE.rules, after_plan["orders"],
     )
+    before_stock = (analysis.get("simulation") or {}).get("current")
+    after_stock = (candidate_analysis.get("simulation") or {}).get("current")
+    spot_size = STATE.shelf_spot_sizes.get((product_id, warehouse_id))
+    space_change = {
+        "before": before_stock, "after": after_stock,
+        "reference": "the approved plan", "scope": (product_id, warehouse_id),
+    }
     proposal_id = uuid.uuid4().hex
     with STATE._lock:
         STATE.pending_proposal = {
             "proposal_id": proposal_id,
+            "stock_space_comparison": space_change,
             "rule": proposed_rule,
             "operation": "add",
             "target_rule_id": None,
@@ -829,13 +843,20 @@ def _propose_improvement_locked(product_id: int, warehouse_id: int, *, request_t
         "proposal_id": proposal_id,
         "text": (
             f"Proposed stock band for {analysis['product']['name']} in {analysis['warehouse']['name']}: "
-            f"{analysis['rule_text']} Approve to use it in the plan."
+            f"{proposed_rule['description']} This is shared stock across suppliers. "
+            f"I used {analysis['parameters']['daily_use']:g} forecast units/day and "
+            f"{analysis['parameters']['supplier']}'s {analysis['parameters']['lead_time_days']:g}-day lead time. "
+            "The safety floor includes a two-day delay reserve before the shelf-life cap.\n\n"
+            + _warehouse_space_text(before_stock, after_stock, reference="the approved plan",
+                                    units_per_spot=spot_size)
+            + "\n\nApprove to use this rule in the plan."
         ),
         "rule": proposed_rule,
         "impact": impact,
         "analysis": analysis,
         "comparison": analysis["comparison"],
         "candidate_analysis": candidate_analysis,
+        "needs_shelf_spot_size": _needs_shelf_spot_size(before_stock, after_stock, spot_size),
     }
 
 
@@ -1260,107 +1281,201 @@ def _match_products(text: str, data: planner.Data) -> list[tuple[int, dict]]:
         if product["name"].casefold() in lowered
         or (product.get("sku") and str(product["sku"]).casefold() in lowered)
     ]
-    # Prefer the longest product name so "Olive Oil 500 ml" beats "Olive Oil".
-    return sorted(matches, key=lambda item: len(item[1]["name"]), reverse=True)
+    if matches:
+        return matches
+    for product_id, product in data.products.items():
+        name = re.sub(r"\s+\d+(?:[.,]\d+)?\s*(?:ml|l|kg|g|-pack)$", "", product["name"].casefold())
+        if re.search(rf"\b{re.escape(name)}\b", lowered):
+            matches.append((product_id, product))
+    return matches
 
 
-def _insight_chat_response(text: str) -> dict | None:
-    """Answer stock/usage questions deterministically so they never loop."""
+def _needs_shelf_spot_size(before: dict | None, after: dict | None, units_per_spot: int | None) -> bool:
+    return bool(not units_per_spot and before and after and before.get("avg_stock") is not None
+                and after.get("avg_stock") is not None and round(before["avg_stock"] - after["avg_stock"]))
+
+
+def _warehouse_space_text(
+    before: dict | None, after: dict | None, *, reference: str, units_per_spot: int | None = None,
+) -> str:
+    if not before or not after or before.get("avg_stock") is None or after.get("avg_stock") is None:
+        return ""
+    change = round(before["avg_stock"] - after["avg_stock"])
+    if change == 0:
+        space = "Average end-of-week stock is about the same"
+    elif change > 0:
+        space = f"This could free about {change:,} units of warehouse capacity on average at week-end"
+    else:
+        space = f"This would use about {-change:,} more units of warehouse capacity on average at week-end"
+    warning = ""
+    lost_change = (after.get("lost_units") or 0) - (before.get("lost_units") or 0)
+    if lost_change > 0:
+        warning = f" It also projects {lost_change:,} more units of unmet demand."
+    if units_per_spot and change:
+        spots = (before["avg_stock"] - after["avg_stock"]) / units_per_spot
+        conversion = (
+            f" At {units_per_spot:,} units per shelf spot, that’s about {abs(spots):,.1f} "
+            f"shelf-spot equivalents {'freed' if spots > 0 else 'used'} on average."
+        )
+    elif change:
+        conversion = " How many units of this item fit in one shelf spot? I can use that to estimate spots freed or used."
+    else:
+        conversion = ""
+    return f"{space} compared with {reference}.{warning}{conversion}"
+
+
+def _restock_answer(row: dict, units_per_spot: int | None) -> str:
+    p = row["parameters"]
+    timing = p.get("buffered_restock")
+    if not timing:
+        return ""
+    lead = p["lead_time_days"]
+    shelf = p["shelf_life_days"]
+    shelf_note = (f"Recorded shelf life is {shelf:g} days; remaining shelf life by batch isn’t recorded."
+                  if shelf and shelf > 0 else "Shelf life isn’t recorded, so I can estimate timing but not a shelf-life-aware order quantity or stock cap.")
+    lines = [f"{p['supplier']} has a recorded lead time of {lead:g} days. {shelf_note}"]
+    if timing["too_late"]:
+        lines.append(
+            f"The forecast first falls short on {timing['shortage_date']} without a new order. "
+            f"Even ordering at the planning start wouldn’t cover that date with a {timing['buffer_days']}-day delay allowance. "
+            "I’d check for an earlier delivery before relying on this supplier."
+        )
+    elif timing["order_by"]:
+        lines.append(
+            f"I’d order by {timing['order_by']}. That allows {lead:g} days in transit plus "
+            f"{timing['buffer_days']} extra days before the estimated shortage on {timing['shortage_date']}. "
+            "This is a daily estimate using forecast demand and open deliveries, not a change to the weekly plan."
+        )
+    else:
+        lines.append(
+            "Recorded stock and open deliveries cover the forecast through the planning horizon; "
+            "I don’t see a need for a new order in that window."
+        )
+    simulation = row.get("simulation") or {}
+    space = _warehouse_space_text(simulation.get("baseline"), simulation.get("improved"),
+                                  reference="the simulated previous ordering cycle", units_per_spot=units_per_spot)
+    if space:
+        lines.append(f"In a separate stock-policy simulation: {space}")
+    return "\n\n".join(lines)
+
+
+def _insight_chat_response(text: str, state: State) -> dict | None:
     lowered = text.casefold()
-    wants_improve = bool(re.search(r"\b(improve|fix|optimise|optimize|restock plan)\b", lowered))
-    data_keywords = (
-        "stock", "usage", "consume", "consumption", "restock", "reorder", "cover",
-        "shelf life", "shelf-life", "forecast", "stockout", "stock out", "stagnant",
-        "overstock", "missing data", "submit data", "stock band", "buying plan",
-    )
-    if not wants_improve and not any(word in lowered for word in data_keywords):
-        return None
     data = planner.load_data(str(DB_PATH))
     matches = _match_products(text, data)
-    if wants_improve:
-        if not matches:
-            overview = insights_overview()
-            lines = [
-                f"• {item['title']} — {item['reason']}"
-                for item in overview["suggestions"][:4]
-            ]
-            return {
-                "type": "question",
-                "text": (
-                    "Which product should I improve? Mention the product name, for example "
-                    "\"improve Olive Oil 500 ml\".\n" + "\n".join(lines)
-                ),
-            }
-        product_id, product = matches[0]
-        rows = [
-            row for row in _analysis_rows() if row["product"]["id"] == product_id
-        ]
-        if not rows:
-            return {"type": "error", "text": "I could not analyse that product."}
-        target = max(rows, key=lambda row: float(row["parameters"].get("value_at_risk") or 0))
-        if len(rows) > 1:
-            named = [
-                row for row in rows
-                if row["warehouse"]["name"].casefold() in lowered
-            ]
-            if not named:
-                return {
-                    "type": "question",
-                    "text": f"Which warehouse for {product['name']}? "
-                    + ", ".join(row["warehouse"]["name"] for row in rows) + ".",
-                }
-            target = named[0]
-        return propose_improvement(
-            product_id, target["warehouse"]["id"], request_text=text,
-        )
-
-    if matches:
-        rows = [
-            row for row in _analysis_rows() if row["product"]["id"] == matches[0][0]
-        ]
-        if rows:
-            lines = []
-            for row in rows:
-                p = row["parameters"]
-                stock = f"{p['stock_now']:,} units recorded at planning start" if p["stock_now"] is not None else "stock unknown"
-                usage = f"{p['daily_use']:g} units/day forecast" if p["daily_use"] is not None else "forecast incomplete"
-                order = (
-                    f"hypothetical next order {p['next_order_date']}"
-                    if p["next_order_date"] else
-                    ("hypothetical next order unavailable" if row["missing"] else "no hypothetical order within the horizon")
-                )
-                lines.append(
-                    f"{row['product']['name']} · {row['warehouse']['name']}: {stock}, "
-                    f"{usage}. {order}"
-                    + (f", about {p['suggested_order_qty']:,} units" if p["suggested_order_qty"] else "")
-                    + f". Status: {row['status']} — {row['status_reason']}"
-                )
-            first_missing = next((row["missing"][0] for row in rows if row["missing"]), None)
-            if first_missing:
-                lines.append(f"Missing data: {first_missing['question']}")
-            return {
-                "type": "answer",
-                "text": "\n".join(lines),
-                "insight_products": rows,
-                "next_question": first_missing,
-            }
-
-    overview = insights_overview()
-    summary = overview["summary"]
-    lines = [
-        (
-            f"I track {summary['products']} product/warehouse rows. "
-            f"{summary['stockout_risk']} are at stockout or low-cover risk, "
-            f"{summary['excess']} hold excess stock, and {summary['incomplete']} need data."
-        )
+    warehouses = [
+        key for key, warehouse in data.warehouses.items()
+        if re.search(rf"\b{re.escape(warehouse['name'].casefold())}\b", lowered)
     ]
-    for suggestion in overview["suggestions"][:3]:
-        lines.append(f"• {suggestion['title']} — {suggestion['reason']}")
-    if summary["incomplete"]:
-        incomplete = [row for row in overview["products"] if row["status"] == "incomplete"]
-        if incomplete:
-            lines.append(f"To unlock {incomplete[0]['product']['name']}: {incomplete[0]['missing'][0]['question']}")
-    return {"type": "answer", "text": "\n".join(lines), "insight_summary": summary}
+    previous_product, previous_warehouse = state.insight_scope
+    spot_size = re.search(r"\b(\d{1,8})\s+units?\s+(?:per|in (?:a|one))\s+(?:shelf\s+)?spots?\b|\b(?:shelf\s+)?spots?\s+holds?\s+(\d{1,8})\b", lowered)
+    bare_spot_size = re.fullmatch(r"(\d{1,8})(?:\s+units?)?[.!]?", lowered.strip()) if state.insight_followup == "space" else None
+    if spot_size or bare_spot_size or re.search(r"\b(shelf spots?|space|capacity)\b", lowered):
+        intent = "space"
+    elif re.search(r"\b(improve|fix|optimise|optimize)\b", lowered):
+        intent = "improve"
+    elif re.search(r"\b(missing|submit data|add details)\b", lowered):
+        intent = "missing"
+    elif re.search(r"\b(buy|restock|reorder|order|delivery|lead time|shelf life|space|delay|next|when)\b", lowered):
+        intent = "restock"
+    elif re.search(r"\b(stock|usage|consumption|cover|forecast|on hand|have)\b", lowered):
+        intent = "stock"
+    else:
+        intent = state.insight_followup or ("stock" if matches or warehouses else "")
+    if not intent:
+        return None
+    state.insight_followup = intent
+    if len(matches) > 1:
+        return {"type": "question", "text": "Which product should I use: " + ", ".join(item["name"] for _, item in matches) + "?"}
+    if not matches and not warehouses and re.search(
+        r"\b(?:stock of|buy|restock)\s+(?!(?:next|it|this|that|them|more|again|in|now)\b)[a-z]", lowered,
+    ):
+        return {"type": "question", "text": "I couldn’t match that product. What product name should I look up?"}
+    product_id = matches[0][0] if matches else previous_product
+    warehouse_id = warehouses[0] if len(warehouses) == 1 else None
+    if not warehouses and product_id == previous_product:
+        warehouse_id = previous_warehouse
+    state.insight_scope = (product_id, warehouse_id)
+    if product_id is None:
+        return {"type": "question", "text": "Which product should I check? For example, “When should I buy Olive Oil 500 ml in Hamburg?”"}
+    if warehouse_id is None and len(data.warehouses) > 1 and intent in {"improve", "restock", "missing", "space"}:
+        return {
+            "type": "question",
+            "text": f"Which warehouse for {data.products[product_id]['name']}: "
+            + " or ".join(item["name"] for item in data.warehouses.values()) + "?",
+        }
+    named_suppliers = [key for key, supplier in data.suppliers.items() if supplier["name"].casefold() in lowered]
+    if intent == "improve":
+        if named_suppliers:
+            return {"type": "question", "text": "A warehouse stock band applies to stock from every supplier. "
+                    "Should I improve the shared stock band, or do you want to set a rule on orders from that supplier?"}
+        return propose_improvement(product_id, warehouse_id or next(iter(data.warehouses)), request_text=text)
+    rows = insights_product(product_id, warehouse_id)["products"]
+    if intent == "space" and len(rows) == 1:
+        row = rows[0]
+        scope = (product_id, row["warehouse"]["id"])
+        if spot_size or bare_spot_size:
+            quantity = int((spot_size.group(1) or spot_size.group(2)) if spot_size else bare_spot_size.group(1))
+            if quantity < 1:
+                return {"type": "question", "text": "A shelf spot needs to hold at least one unit. How many units fit?"}
+            state.shelf_spot_sizes[scope] = quantity
+        pending = (state.pending_proposal or {}).get("stock_space_comparison") or {}
+        if pending.get("scope") != scope:
+            active_comparison = next((rule["review"]["space_comparison"] for rule in reversed(state.rules)
+                                      if rule.get("source", {}).get("analysis_key") == f"{scope[0]}:{scope[1]}"
+                                      and rule.get("review", {}).get("space_comparison")), None)
+            if active_comparison:
+                pending = {**active_comparison, "scope": scope}
+        simulation = row.get("simulation") or {}
+        before, after, reference = (
+            (pending["before"], pending["after"], pending["reference"]) if pending.get("scope") == scope
+            else (simulation.get("baseline"), simulation.get("improved"), "the simulated previous ordering cycle")
+        )
+        explanation = _warehouse_space_text(before, after, reference=reference, units_per_spot=state.shelf_spot_sizes.get(scope))
+        return {"type": "answer", "text": explanation or "I don’t have enough information to compare warehouse capacity yet.",
+                "insight_products": rows, "needs_shelf_spot_size": _needs_shelf_spot_size(before, after, state.shelf_spot_sizes.get(scope))}
+    first_missing = next((row["missing"][0] for row in rows if row["missing"]), None)
+    lines = []
+    for row in rows:
+        p = row["parameters"]
+        stock = f"{p['stock_now']:,} units recorded at planning start" if p["stock_now"] is not None else "stock not recorded"
+        usage = f"{p['daily_use']:g} units/day forecast" if p["daily_use"] is not None else "forecast incomplete"
+        lines.append(f"{row['product']['name']} in {row['warehouse']['name']}: {stock}; {usage}.")
+        if intent == "restock":
+            target_warehouse = row["warehouse"]["id"]
+            if len(named_suppliers) == 1:
+                supplier_id = named_suppliers[0]
+                effective, _, _ = _insights_inputs()
+                lane = effective.lanes.get((supplier_id, product_id))
+                supplier = data.suppliers[supplier_id]["name"]
+                if lane is None:
+                    lines.append(f"I don’t have a usable lead time from {supplier} for this product. Is there a confirmed offer with a delivery lead time?")
+                elif p["stock_now"] is not None and p["daily_use"] is not None:
+                    lead = lane["lead_time_weeks"] * 7
+                    demand = [effective.demand.get((product_id, target_warehouse, week), 0) for week in data.weeks]
+                    inbound = {week: effective.open_arrivals.get((product_id, target_warehouse, week), 0) for week in data.weeks}
+                    supplier_row = {"parameters": {
+                        **p, "supplier": supplier, "lead_time_days": lead,
+                        "buffered_restock": insights.buffered_restock(data.planning_start, demand, p["stock_now"], inbound, lead),
+                    }}
+                    lines.append(_restock_answer(supplier_row, None))
+            elif named_suppliers:
+                lines.append("Which supplier’s delivery should I check first?")
+            else:
+                lines.append(_restock_answer(row, state.shelf_spot_sizes.get((product_id, target_warehouse))))
+    if first_missing and intent != "stock":
+        lines.append(first_missing["question"])
+    if not first_missing and intent == "missing":
+        lines.append("The required inputs are available. I can check an improvement for you.")
+    simulation = (rows[0].get("simulation") or {}) if len(rows) == 1 else {}
+    return {
+        "type": "data_gap" if first_missing and intent != "stock" else "answer",
+        "text": "\n\n".join(filter(None, lines)),
+        "insight_products": rows,
+        "next_question": first_missing if intent != "stock" else None,
+        "needs_shelf_spot_size": intent == "restock" and not named_suppliers and not first_missing and
+            _needs_shelf_spot_size(simulation.get("baseline"), simulation.get("improved"), state.shelf_spot_sizes.get((product_id, warehouse_id))),
+    }
 
 
 def handle_message(state: State, text: str, files: list) -> dict:
@@ -1370,10 +1485,12 @@ def handle_message(state: State, text: str, files: list) -> dict:
 
 
 def handle_insight_chat(state: State, text: str) -> dict:
-    response = _insight_chat_response(text) or {
+    response = _insight_chat_response(text, state) or {
         "type": "question",
         "text": "Ask about stock, usage, forecasts, or improving a product's buying plan.",
     }
+    if response.get("needs_shelf_spot_size"):
+        state.insight_followup = "space"
     state.history.append({"role": "user", "text": text})
     state.history.append({"role": "assistant", "text": response["text"]})
     return response
@@ -1431,6 +1548,13 @@ def handle_approve(state: State) -> dict:
         rule["status"] = "active"
         rule["approved_by"] = "Challenge interface caller (identity unverified)"
         rule["approval_method"] = "POST /approve"
+        space = pending.get("stock_space_comparison")
+        if space and space["before"] and space["after"]:
+            rule["review"]["space_comparison"] = {
+                "before": {key: space["before"].get(key) for key in ("avg_stock", "lost_units")},
+                "after": {key: space["after"].get(key) for key in ("avg_stock", "lost_units")},
+                "reference": "the plan before this rule was approved",
+            }
         state.rules = pending["rules_after"]
         event = "replaced" if operation == "replace" else "approved"
         state.audit.append({"event": event, "rule_id": rule["id"], "rule_name": rule["name"], "actor": rule["approved_by"], "source": rule.get("source")})
