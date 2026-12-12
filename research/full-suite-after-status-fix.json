@@ -1,0 +1,4616 @@
+{
+ "summary": {
+  "levels": {
+   "long": {
+    "points": 3.4,
+    "turns": 10
+   },
+   "1": {
+    "points": 3.0,
+    "turns": 3
+   },
+   "2": {
+    "points": 7.0,
+    "turns": 7
+   },
+   "3": {
+    "points": 2.8833,
+    "turns": 4
+   },
+   "4": {
+    "points": 6.0,
+    "turns": 7
+   },
+   "5": {
+    "points": 2.0,
+    "turns": 2
+   }
+  },
+  "main_score": 0.908,
+  "score": 0.8228,
+  "long_score": 0.34,
+  "turns_not_run": 0,
+  "time_limit_minutes": 120.0,
+  "time_limit_reached": false
+ },
+ "cases": [
+  {
+   "id": "ex-16",
+   "level": "long",
+   "title": "Nine rules, a replacement and a removal in one conversation",
+   "turns": [
+    {
+     "say": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Maintain a 20-day end-stock minimum for Jasmine Rice 1 kg and Red Curry Paste 200 g. With no weeks specified, the floor starts in the first week a new order can arrive.. Estimated total cost increases by \u20ac3,064; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of 20-day safety stock for Jasmine Rice and Red Curry Paste. The planner now uses 1 active rule(s). Total cost is \u20ac268,486; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "20-day safety stock for Jasmine Rice and Red Curry Paste",
+       "description": "Maintain a 20-day end-stock minimum for Jasmine Rice 1 kg and Red Curry Paste 200 g. With no weeks specified, the floor starts in the first week a new order can arrive.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           13,
+           15
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 20.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Minimum end stock of 20 days of forecast demand; applies from the first week a new order can arrive."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "The product names resolve exactly to catalog product IDs 13 and 15.",
+         "No specific weeks were given, so the safety-stock floor begins in each product's first week a new order can arrive."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 20,
+          "unit": "days",
+          "products": [
+           "Jasmine Rice 1 kg",
+           "Red Curry Paste 200 g"
+          ],
+          "product_count": 2,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Minimum end stock of 20 days of forecast demand; applies from the first week a new order can arrive."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "The product names resolve exactly to catalog product IDs 13 and 15.",
+         "No specific weeks were given, so the safety-stock floor begins in each product's first week a new order can arrive."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 268486.26,
+      "reference_cost": 268058.77,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    },
+    {
+     "say": "Siamelle Naturals closes for a stock count. Do not order from them in weeks 3, 4 and 5.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Forbid order lines from Siamelle Naturals in planning weeks 3, 4, and 5.. Estimated total cost decreases by \u20ac161; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of No orders from Siamelle Naturals in weeks 3\u20135. The planner now uses 2 active rule(s). Total cost is \u20ac268,326; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "20-day safety stock for Jasmine Rice and Red Curry Paste",
+       "description": "Maintain a 20-day end-stock minimum for Jasmine Rice 1 kg and Red Curry Paste 200 g. With no weeks specified, the floor starts in the first week a new order can arrive.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           13,
+           15
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 20.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Minimum end stock of 20 days of forecast demand; applies from the first week a new order can arrive."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "The product names resolve exactly to catalog product IDs 13 and 15.",
+         "No specific weeks were given, so the safety-stock floor begins in each product's first week a new order can arrive."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 20,
+          "unit": "days",
+          "products": [
+           "Jasmine Rice 1 kg",
+           "Red Curry Paste 200 g"
+          ],
+          "product_count": 2,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Minimum end stock of 20 days of forecast demand; applies from the first week a new order can arrive."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "The product names resolve exactly to catalog product IDs 13 and 15.",
+         "No specific weeks were given, so the safety-stock floor begins in each product's first week a new order can arrive."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      },
+      {
+       "id": "R2",
+       "operation": "add",
+       "name": "No orders from Siamelle Naturals in weeks 3\u20135",
+       "description": "Forbid order lines from Siamelle Naturals in planning weeks 3, 4, and 5.",
+       "constraints": [
+        {
+         "kind": "order_line_max",
+         "scope": {
+          "product_ids": [],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           4
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           3,
+           4,
+           5
+          ]
+         },
+         "value": 0.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "No order lines may be placed with Siamelle Naturals in weeks 3, 4, or 5."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Siamelle Naturals closes for a stock count. Do not order from them in weeks 3, 4 and 5.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Siamelle Naturals closes for a stock count. Do not order from them in weeks 3, 4 and 5.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cDo not order from them\u201d means forbid all order lines with Siamelle Naturals during the specified weeks, across all products."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Siamelle Naturals closes for a stock count. Do not order from them in weeks 3, 4 and 5.",
+        "matched_data": [
+         {
+          "rule": "Maximum per order line",
+          "value": 0,
+          "unit": "units",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g",
+           "Coconut Water 500 ml",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml"
+          ],
+          "product_count": 30,
+          "suppliers": [
+           "Siamelle Naturals"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           3,
+           4,
+           5
+          ],
+          "exception": null,
+          "source_explanation": "No order lines may be placed with Siamelle Naturals in weeks 3, 4, or 5."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cDo not order from them\u201d means forbid all order lines with Siamelle Naturals during the specified weeks, across all products."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 268325.65,
+      "reference_cost": 268055.17,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    },
+    {
+     "say": "Each order line to Wiszelka Partners must be a multiple of 100 units.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Require each order line placed with Wiszelka Partners to be a multiple of 100 units.. Estimated total cost increases by \u20ac61,600; lost sales change by +30,823 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 0.7,
+     "explanation": "Approved add of Order lines to Wiszelka Partners must be multiples of 100 units. The planner now uses 3 active rule(s). Total cost is \u20ac329,925; lost sales are 35,306 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "20-day safety stock for Jasmine Rice and Red Curry Paste",
+       "description": "Maintain a 20-day end-stock minimum for Jasmine Rice 1 kg and Red Curry Paste 200 g. With no weeks specified, the floor starts in the first week a new order can arrive.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           13,
+           15
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 20.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Minimum end stock of 20 days of forecast demand; applies from the first week a new order can arrive."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "The product names resolve exactly to catalog product IDs 13 and 15.",
+         "No specific weeks were given, so the safety-stock floor begins in each product's first week a new order can arrive."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 20,
+          "unit": "days",
+          "products": [
+           "Jasmine Rice 1 kg",
+           "Red Curry Paste 200 g"
+          ],
+          "product_count": 2,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Minimum end stock of 20 days of forecast demand; applies from the first week a new order can arrive."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "The product names resolve exactly to catalog product IDs 13 and 15.",
+         "No specific weeks were given, so the safety-stock floor begins in each product's first week a new order can arrive."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      },
+      {
+       "id": "R2",
+       "operation": "add",
+       "name": "No orders from Siamelle Naturals in weeks 3\u20135",
+       "description": "Forbid order lines from Siamelle Naturals in planning weeks 3, 4, and 5.",
+       "constraints": [
+        {
+         "kind": "order_line_max",
+         "scope": {
+          "product_ids": [],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           4
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           3,
+           4,
+           5
+          ]
+         },
+         "value": 0.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "No order lines may be placed with Siamelle Naturals in weeks 3, 4, or 5."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Siamelle Naturals closes for a stock count. Do not order from them in weeks 3, 4 and 5.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Siamelle Naturals closes for a stock count. Do not order from them in weeks 3, 4 and 5.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cDo not order from them\u201d means forbid all order lines with Siamelle Naturals during the specified weeks, across all products."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Siamelle Naturals closes for a stock count. Do not order from them in weeks 3, 4 and 5.",
+        "matched_data": [
+         {
+          "rule": "Maximum per order line",
+          "value": 0,
+          "unit": "units",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g",
+           "Coconut Water 500 ml",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml"
+          ],
+          "product_count": 30,
+          "suppliers": [
+           "Siamelle Naturals"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           3,
+           4,
+           5
+          ],
+          "exception": null,
+          "source_explanation": "No order lines may be placed with Siamelle Naturals in weeks 3, 4, or 5."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cDo not order from them\u201d means forbid all order lines with Siamelle Naturals during the specified weeks, across all products."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      },
+      {
+       "id": "R3",
+       "operation": "add",
+       "name": "Order lines to Wiszelka Partners must be multiples of 100 units",
+       "description": "Require each order line placed with Wiszelka Partners to be a multiple of 100 units.",
+       "constraints": [
+        {
+         "kind": "order_multiple",
+         "scope": {
+          "product_ids": [],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           5
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 100.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Each matching order line must be in a quantity divisible by 100 units; applies to all products and weeks for Wiszelka Partners."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Each order line to Wiszelka Partners must be a multiple of 100 units.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Each order line to Wiszelka Partners must be a multiple of 100 units.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "Wiszelka Partners resolves to supplier ID 5.",
+         "No product or week restriction was stated, so the rule applies to all matching supplier order lines."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Each order line to Wiszelka Partners must be a multiple of 100 units.",
+        "matched_data": [
+         {
+          "rule": "Order quantity multiple",
+          "value": 100,
+          "unit": "multiple of 100",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g",
+           "Coconut Water 500 ml",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml"
+          ],
+          "product_count": 30,
+          "suppliers": [
+           "Wiszelka Partners"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Each matching order line must be in a quantity divisible by 100 units; applies to all products and weeks for Wiszelka Partners."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "Wiszelka Partners resolves to supplier ID 5.",
+         "No product or week restriction was stated, so the rule applies to all matching supplier order lines."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 329925.39,
+      "reference_cost": 268329.39,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 0.0
+     },
+     "outcome": "plan correct"
+    },
+    {
+     "say": "In weeks 1 to 6, spend at most 110,000 euros on purchases. Personal Care products do not count for this limit.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Limit purchase spend to at most \u20ac110,000 in total across planning weeks 1 through 6, excluding Personal Care products.. Estimated total cost increases by \u20ac196; lost sales change by -2 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 0.7,
+     "explanation": "Approved add of \u20ac110,000 purchase spend cap excluding Personal Care in weeks 1\u20136. The planner now uses 4 active rule(s). Total cost is \u20ac330,121; lost sales are 35,304 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "20-day safety stock for Jasmine Rice and Red Curry Paste",
+       "description": "Maintain a 20-day end-stock minimum for Jasmine Rice 1 kg and Red Curry Paste 200 g. With no weeks specified, the floor starts in the first week a new order can arrive.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           13,
+           15
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 20.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Minimum end stock of 20 days of forecast demand; applies from the first week a new order can arrive."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "The product names resolve exactly to catalog product IDs 13 and 15.",
+         "No specific weeks were given, so the safety-stock floor begins in each product's first week a new order can arrive."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 20,
+          "unit": "days",
+          "products": [
+           "Jasmine Rice 1 kg",
+           "Red Curry Paste 200 g"
+          ],
+          "product_count": 2,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Minimum end stock of 20 days of forecast demand; applies from the first week a new order can arrive."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "The product names resolve exactly to catalog product IDs 13 and 15.",
+         "No specific weeks were given, so the safety-stock floor begins in each product's first week a new order can arrive."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      },
+      {
+       "id": "R2",
+       "operation": "add",
+       "name": "No orders from Siamelle Naturals in weeks 3\u20135",
+       "description": "Forbid order lines from Siamelle Naturals in planning weeks 3, 4, and 5.",
+       "constraints": [
+        {
+         "kind": "order_line_max",
+         "scope": {
+          "product_ids": [],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           4
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           3,
+           4,
+           5
+          ]
+         },
+         "value": 0.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "No order lines may be placed with Siamelle Naturals in weeks 3, 4, or 5."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Siamelle Naturals closes for a stock count. Do not order from them in weeks 3, 4 and 5.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Siamelle Naturals closes for a stock count. Do not order from them in weeks 3, 4 and 5.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cDo not order from them\u201d means forbid all order lines with Siamelle Naturals during the specified weeks, across all products."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Siamelle Naturals closes for a stock count. Do not order from them in weeks 3, 4 and 5.",
+        "matched_data": [
+         {
+          "rule": "Maximum per order line",
+          "value": 0,
+          "unit": "units",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g",
+           "Coconut Water 500 ml",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml"
+          ],
+          "product_count": 30,
+          "suppliers": [
+           "Siamelle Naturals"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           3,
+           4,
+           5
+          ],
+          "exception": null,
+          "source_explanation": "No order lines may be placed with Siamelle Naturals in weeks 3, 4, or 5."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cDo not order from them\u201d means forbid all order lines with Siamelle Naturals during the specified weeks, across all products."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      },
+      {
+       "id": "R3",
+       "operation": "add",
+       "name": "Order lines to Wiszelka Partners must be multiples of 100 units",
+       "description": "Require each order line placed with Wiszelka Partners to be a multiple of 100 units.",
+       "constraints": [
+        {
+         "kind": "order_multiple",
+         "scope": {
+          "product_ids": [],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           5
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 100.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Each matching order line must be in a quantity divisible by 100 units; applies to all products and weeks for Wiszelka Partners."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Each order line to Wiszelka Partners must be a multiple of 100 units.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Each order line to Wiszelka Partners must be a multiple of 100 units.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "Wiszelka Partners resolves to supplier ID 5.",
+         "No product or week restriction was stated, so the rule applies to all matching supplier order lines."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Each order line to Wiszelka Partners must be a multiple of 100 units.",
+        "matched_data": [
+         {
+          "rule": "Order quantity multiple",
+          "value": 100,
+          "unit": "multiple of 100",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g",
+           "Coconut Water 500 ml",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml"
+          ],
+          "product_count": 30,
+          "suppliers": [
+           "Wiszelka Partners"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Each matching order line must be in a quantity divisible by 100 units; applies to all products and weeks for Wiszelka Partners."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "Wiszelka Partners resolves to supplier ID 5.",
+         "No product or week restriction was stated, so the rule applies to all matching supplier order lines."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      },
+      {
+       "id": "R4",
+       "operation": "add",
+       "name": "\u20ac110,000 purchase spend cap excluding Personal Care in weeks 1\u20136",
+       "description": "Limit purchase spend to at most \u20ac110,000 in total across planning weeks 1 through 6, excluding Personal Care products.",
+       "constraints": [
+        {
+         "kind": "aggregate_order_limit",
+         "scope": {
+          "product_ids": [],
+          "exclude_product_ids": [
+           19,
+           20,
+           21,
+           22,
+           23,
+           24
+          ],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6
+          ]
+         },
+         "value": 110000.0,
+         "unit": "euros",
+         "measure": "spend",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "Total purchase spend across all products other than Personal Care, for orders in weeks 1\u20136, must not exceed \u20ac110,000."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "In weeks 1 to 6, spend at most 110,000 euros on purchases. Personal Care products do not count for this limit.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "In weeks 1 to 6, spend at most 110,000 euros on purchases. Personal Care products do not count for this limit.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cSpend on purchases\u201d means purchase cost only.",
+         "Personal Care resolves to catalog product IDs 19\u201324; these products are excluded from the limit."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "In weeks 1 to 6, spend at most 110,000 euros on purchases. Personal Care products do not count for this limit.",
+        "matched_data": [
+         {
+          "rule": "Aggregate spend <= limit",
+          "value": 110000,
+          "unit": "EUR",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g",
+           "Coconut Water 500 ml",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml"
+          ],
+          "product_count": 24,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6
+          ],
+          "exception": null,
+          "source_explanation": "Total purchase spend across all products other than Personal Care, for orders in weeks 1\u20136, must not exceed \u20ac110,000."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cSpend on purchases\u201d means purchase cost only.",
+         "Personal Care resolves to catalog product IDs 19\u201324; these products are excluded from the limit."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 330120.93,
+      "reference_cost": 269499.54,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 0.0
+     },
+     "outcome": "plan correct"
+    },
+    {
+     "say": "Replace the rule for Jasmine Rice and Red Curry Paste: 30 days in Hamburg. In Munich, these two products no longer have a safety stock rule.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "decline",
+       "text": "Agnes could not complete the model request. The active rules and plan were left unchanged; please retry."
+      }
+     ],
+     "points": 0.0,
+     "outcome": "no proposal: the system answered with 'decline' although the rule is clear and possible"
+    },
+    {
+     "say": "Order from Castorella Alimentos only in weeks 1, 3, 5, 7, 9 and 11, except for products with less than 5 days of stock.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "decline",
+       "text": "Agnes could not complete the model request. The active rules and plan were left unchanged; please retry."
+      }
+     ],
+     "points": 0.0,
+     "outcome": "no proposal: the system answered with 'decline' although the rule is clear and possible"
+    },
+    {
+     "say": "No Household product may have more than 28 days of stock in a week in which a new order of it arrives.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "decline",
+       "text": "Agnes could not complete the model request. The active rules and plan were left unchanged; please retry."
+      }
+     ],
+     "points": 0.0,
+     "outcome": "no proposal: the system answered with 'decline' although the rule is clear and possible"
+    },
+    {
+     "say": "Lotavana Foods can deliver at most 5,000 units of Pantry products this quarter.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "decline",
+       "text": "Agnes could not complete the model request. The active rules and plan were left unchanged; please retry."
+      }
+     ],
+     "points": 0.0,
+     "outcome": "no proposal: the system answered with 'decline' although the rule is clear and possible"
+    },
+    {
+     "say": "Siamelle finished the stock count early. Remove the closure rule.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "decline",
+       "text": "Agnes could not complete the model request. The active rules and plan were left unchanged; please retry."
+      }
+     ],
+     "points": 0.0,
+     "outcome": "no proposal: the system answered with 'decline' although the rule is clear and possible"
+    },
+    {
+     "say": "Keep at least 300 units of Ginger Shot 60 ml in Munich at the end of each week.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "decline",
+       "text": "Agnes could not complete the model request. The active rules and plan were left unchanged; please retry."
+      }
+     ],
+     "points": 0.0,
+     "outcome": "no proposal: the system answered with 'decline' although the rule is clear and possible"
+    }
+   ],
+   "seconds": 755.9
+  },
+  {
+   "id": "ex-01",
+   "level": 1,
+   "title": "Safety stock for one category",
+   "turns": [
+    {
+     "say": "Keep 30 days of safety stock for all drinks.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Maintain a minimum safety-stock floor equivalent to 30 days for all products in the Drinks category. The floor starts in the first week a new order can arrive.. Estimated total cost increases by \u20ac6,590; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of 30 days safety stock for drinks. The planner now uses 1 active rule(s). Total cost is \u20ac272,012; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "30 days safety stock for drinks",
+       "description": "Maintain a minimum safety-stock floor equivalent to 30 days for all products in the Drinks category. The floor starts in the first week a new order can arrive.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           7,
+           8,
+           9,
+           10,
+           11,
+           12
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 30.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Maintain at least 30 days of stock for Drinks, beginning in the first week a new order can arrive. The requested days-based floor is converted using the planner's 91-day, 13-week forecast."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Keep 30 days of safety stock for all drinks.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Keep 30 days of safety stock for all drinks.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cDrinks\u201d refers to the Drinks category in the supplied catalog (product IDs 7\u201312).",
+         "No period was specified, so the safety-stock floor starts in the first week a new order can arrive."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Keep 30 days of safety stock for all drinks.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 30,
+          "unit": "days",
+          "products": [
+           "Coconut Water 500 ml",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml"
+          ],
+          "product_count": 6,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Maintain at least 30 days of stock for Drinks, beginning in the first week a new order can arrive. The requested days-based floor is converted using the planner's 91-day, 13-week forecast."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cDrinks\u201d refers to the Drinks category in the supplied catalog (product IDs 7\u201312).",
+         "No period was specified, so the safety-stock floor starts in the first week a new order can arrive."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 272012.27,
+      "reference_cost": 271712.0,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 87.0
+  },
+  {
+   "id": "ex-04",
+   "level": 2,
+   "title": "Order rhythm with an exception",
+   "turns": [
+    {
+     "say": "Order from Brenkhof Produktion only every second week, starting in week 1, except for products with less than 10 days of stock.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Allow orders from Brenkhof Produktion in weeks 1, 3, 5, 7, 9, 11, and 13. In weeks 2, 4, 6, 8, 10, and 12, prohibit orders unless the product has less than 10 days of stock.. Estimated total cost increases by \u20ac512; lost sales change by +8 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of Brenkhof Produktion alternate-week ordering. The planner now uses 1 active rule(s). Total cost is \u20ac265,935; lost sales are 4,491 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Brenkhof Produktion alternate-week ordering",
+       "description": "Allow orders from Brenkhof Produktion in weeks 1, 3, 5, 7, 9, 11, and 13. In weeks 2, 4, 6, 8, 10, and 12, prohibit orders unless the product has less than 10 days of stock.",
+       "constraints": [
+        {
+         "kind": "order_line_max",
+         "scope": {
+          "product_ids": [
+           8,
+           9,
+           10,
+           12,
+           14,
+           19,
+           21,
+           23,
+           24,
+           26
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           2
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           2,
+           4,
+           6,
+           8,
+           10,
+           12
+          ]
+         },
+         "value": 0.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": "<=",
+         "exception_stock_below_days": 10.0,
+         "explanation": "Prohibits orders in alternate weeks unless the product has less than 10 days of stock."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Order from Brenkhof Produktion only every second week, starting in week 1, except for products with less than 10 days of stock.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Order from Brenkhof Produktion only every second week, starting in week 1, except for products with less than 10 days of stock.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "The schedule applies to all products with a Brenkhof Produktion lane in the catalog.",
+         "\u201cEvery second week, starting in week 1\u201d means order-permitted weeks 1, 3, 5, 7, 9, 11, and 13, with the exception applying in the intervening weeks.",
+         "The exception threshold is strictly less than 10 days of stock, as stated."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Order from Brenkhof Produktion only every second week, starting in week 1, except for products with less than 10 days of stock.",
+        "matched_data": [
+         {
+          "rule": "Maximum per order line",
+          "value": 0,
+          "unit": "units",
+          "products": [
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Cold Brew Coffee 250 ml",
+           "Coconut Milk 400 ml",
+           "Shampoo 300 ml",
+           "Body Lotion 250 ml",
+           "Toothpaste 75 ml",
+           "Deodorant 50 ml",
+           "Laundry Detergent 1 l"
+          ],
+          "product_count": 10,
+          "suppliers": [
+           "Brenkhof Produktion"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           2,
+           4,
+           6,
+           8,
+           10,
+           12
+          ],
+          "exception": "No cap when start stock is below 10 days",
+          "source_explanation": "Prohibits orders in alternate weeks unless the product has less than 10 days of stock."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "The schedule applies to all products with a Brenkhof Produktion lane in the catalog.",
+         "\u201cEvery second week, starting in week 1\u201d means order-permitted weeks 1, 3, 5, 7, 9, 11, and 13, with the exception applying in the intervening weeks.",
+         "The exception threshold is strictly less than 10 days of stock, as stated."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 265934.78,
+      "reference_cost": 265415.12,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 96.0
+  },
+  {
+   "id": "ex-08",
+   "level": 3,
+   "title": "A closure in a long email thread",
+   "turns": [
+    {
+     "say": "Please read this thread with Brenkhof and make sure the plan follows what they wrote.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Propose prohibiting new orders to Brenkhof Produktion in planning weeks 4 and 5, covering its maintenance closure from 25 January through 7 February 2027. This applies to all products supplied by Brenkhof; it does not restrict confirmed deliveries or orders placed before the closure.. Estimated total cost increases by \u20ac206; lost sales change by +8 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of Brenkhof order-processing closure. The planner now uses 1 active rule(s). Total cost is \u20ac265,628; lost sales are 4,491 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Brenkhof order-processing closure",
+       "description": "Propose prohibiting new orders to Brenkhof Produktion in planning weeks 4 and 5, covering its maintenance closure from 25 January through 7 February 2027. This applies to all products supplied by Brenkhof; it does not restrict confirmed deliveries or orders placed before the closure.",
+       "constraints": [
+        {
+         "kind": "order_line_max",
+         "scope": {
+          "product_ids": [
+           8,
+           9,
+           10,
+           12,
+           14,
+           19,
+           21,
+           23,
+           24,
+           26
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           2
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           4,
+           5
+          ]
+         },
+         "value": 0.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "Forbid new order lines to Brenkhof Produktion in weeks 4 and 5, when it says it cannot accept or process orders. The product selector lists every catalog product with a Brenkhof lane. Earlier orders and confirmed deliveries are not restricted."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Please read this thread with Brenkhof and make sure the plan follows what they wrote.",
+        "files": [
+         {
+          "name": "brenkhof_thread.eml",
+          "claimed_sender": "Henrik Voss <h.voss@brenkhof.example>",
+          "claimed_date": "Mon, 04 Jan 2027 08:12:00 +0000",
+          "subject": "RE: RE: RE: Price list 2027 / labels / trade fair",
+          "sender_verified": false
+         }
+        ],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Our plant in Kassel is closed for maintenance from Monday 25 January to Sunday 7 February 2027. We replace the main filling line. In these two weeks we cannot accept or process any orders, for no product. Orders that reach us before 25 January ship as normal, and confirmed deliveries are not affected.",
+          "location": "Top message in the thread",
+          "source": "brenkhof_thread.eml",
+          "claimed_sender": "Henrik Voss <h.voss@brenkhof.example>",
+          "claimed_date": "Mon, 04 Jan 2027 08:12:00 +0000",
+          "sender_verified": false
+         }
+        ],
+        "assumptions": [
+         "The thread's reference to Brenkhof applies to catalog supplier Brenkhof Produktion (supplier ID 2).",
+         "A prohibition on orders being accepted or processed during the closure is represented as a zero order-line ceiling in the overlapping planning weeks."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Please read this thread with Brenkhof and make sure the plan follows what they wrote.",
+        "matched_data": [
+         {
+          "rule": "Maximum per order line",
+          "value": 0,
+          "unit": "units",
+          "products": [
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Cold Brew Coffee 250 ml",
+           "Coconut Milk 400 ml",
+           "Shampoo 300 ml",
+           "Body Lotion 250 ml",
+           "Toothpaste 75 ml",
+           "Deodorant 50 ml",
+           "Laundry Detergent 1 l"
+          ],
+          "product_count": 10,
+          "suppliers": [
+           "Brenkhof Produktion"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           4,
+           5
+          ],
+          "exception": null,
+          "source_explanation": "Forbid new order lines to Brenkhof Produktion in weeks 4 and 5, when it says it cannot accept or process orders. The product selector lists every catalog product with a Brenkhof lane. Earlier orders and confirmed deliveries are not restricted."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "The thread's reference to Brenkhof applies to catalog supplier Brenkhof Produktion (supplier ID 2).",
+         "A prohibition on orders being accepted or processed during the closure is represented as a zero order-line ceiling in the overlapping planning weeks."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 265627.86,
+      "reference_cost": 265415.87,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 99.7
+  },
+  {
+   "id": "ex-11",
+   "level": 4,
+   "title": "Unclear scope and a missing country",
+   "turns": [
+    {
+     "say": "Keep 45 days of safety stock for products from Thailand, and 20 days for all others.",
+     "expect": [
+      "question",
+      "data_gap"
+     ],
+     "replies": [
+      {
+       "type": "question",
+       "text": "What country should be used for Mekoralis Trading? Its country is missing from the catalog, so I can\u2019t reliably classify it as Thailand or as another country."
+      }
+     ],
+     "points": 1.0,
+     "outcome": "as expected",
+     "asked": true
+    },
+    {
+     "say": "Mekoralis Trading is in Vietnam. If a product has at least one supplier in Thailand, use 45 days.",
+     "expect": [
+      "proposal",
+      "question",
+      "data_gap"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Set a 45-day safety-stock floor for products with at least one supplier in Thailand, and a 20-day floor for all other products. Mekoralis Trading is treated as Vietnam-based.. Estimated total cost increases by \u20ac47,652; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of Safety stock by supplier country. The planner now uses 1 active rule(s). Total cost is \u20ac313,074; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Safety stock by supplier country",
+       "description": "Set a 45-day safety-stock floor for products with at least one supplier in Thailand, and a 20-day floor for all other products. Mekoralis Trading is treated as Vietnam-based.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           1,
+           2,
+           3,
+           5,
+           6,
+           7,
+           13,
+           14,
+           15,
+           19,
+           20
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 45.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Applies to products with at least one supplier in Thailand; the floor starts in the first week a new order can arrive."
+        },
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           4,
+           8,
+           9,
+           10,
+           11,
+           12,
+           16,
+           17,
+           18,
+           21,
+           22,
+           23,
+           24,
+           25,
+           26,
+           27,
+           28,
+           29,
+           30
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 20.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Applies to all products without a Thailand-based supplier, including products supplied by Mekoralis Trading; the floor starts in the first week a new order can arrive."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Mekoralis Trading is in Vietnam. If a product has at least one supplier in Thailand, use 45 days.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Mekoralis Trading is in Vietnam. If a product has at least one supplier in Thailand, use 45 days.",
+          "location": "planner message",
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "The prior request for 20 days of safety stock for all products without a Thailand-based supplier remains part of the requested policy.",
+         "Siamelle Naturals, listed with country code TH, is treated as Thailand-based.",
+         "The Thailand qualification is based on whether a product has at least one supplier in Thailand, regardless of which supplier is used for an order."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Mekoralis Trading is in Vietnam. If a product has at least one supplier in Thailand, use 45 days.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 45,
+          "unit": "days",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g",
+           "Coconut Water 500 ml",
+           "Jasmine Rice 1 kg",
+           "Coconut Milk 400 ml",
+           "Red Curry Paste 200 g",
+           "Shampoo 300 ml",
+           "Conditioner 300 ml"
+          ],
+          "product_count": 11,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Applies to products with at least one supplier in Thailand; the floor starts in the first week a new order can arrive."
+         },
+         {
+          "rule": "Minimum stock at week end",
+          "value": 20,
+          "unit": "days",
+          "products": [
+           "Cashew Mix 200 g",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml",
+           "Peanut Butter 350 g",
+           "Olive Oil 500 ml",
+           "Tomato Passata 700 g",
+           "Body Lotion 250 ml",
+           "Hand Soap 300 ml",
+           "Toothpaste 75 ml"
+          ],
+          "product_count": 19,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Applies to all products without a Thailand-based supplier, including products supplied by Mekoralis Trading; the floor starts in the first week a new order can arrive."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "The prior request for 20 days of safety stock for all products without a Thailand-based supplier remains part of the requested policy.",
+         "Siamelle Naturals, listed with country code TH, is treated as Thailand-based.",
+         "The Thailand qualification is based on whether a product has at least one supplier in Thailand, regardless of which supplier is used for an order."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "OPTIMAL"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 313074.17,
+      "reference_cost": 313121.19,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 35.1
+  },
+  {
+   "id": "ex-14",
+   "level": 5,
+   "title": "A limit for a group of products that the data does not name",
+   "turns": [
+    {
+     "say": "A poor coconut harvest limits Lotavana Foods to 3,000 units of coconut products this quarter. Buy the rest elsewhere, even at a higher price.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Limit Lotavana Foods' combined orders for coconut products to 3,000 units during Q1 2027. Other suppliers are not restricted by this cap.. Estimated total cost increases by \u20ac1,200; lost sales change by +7 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of Lotavana coconut-products quarterly cap. The planner now uses 1 active rule(s). Total cost is \u20ac266,623; lost sales are 4,490 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Lotavana coconut-products quarterly cap",
+       "description": "Limit Lotavana Foods' combined orders for coconut products to 3,000 units during Q1 2027. Other suppliers are not restricted by this cap.",
+       "constraints": [
+        {
+         "kind": "aggregate_order_limit",
+         "scope": {
+          "product_ids": [
+           1,
+           7,
+           14
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           1
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ]
+         },
+         "value": 3000.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "Caps the combined quantity ordered from Lotavana Foods across the catalog's coconut-named products for Q1 2027; other suppliers' orders are outside this limit."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "A poor coconut harvest limits Lotavana Foods to 3,000 units of coconut products this quarter. Buy the rest elsewhere, even at a higher price.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "A poor coconut harvest limits Lotavana Foods to 3,000 units of coconut products this quarter. Buy the rest elsewhere, even at a higher price.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cCoconut products\u201d means the catalog products with \u201cCoconut\u201d in their name: product IDs 1, 7, and 14.",
+         "\u201cThis quarter\u201d means planning weeks 1\u201313 (Q1 2027).",
+         "The 3,000-unit limit is combined across the three products, not a separate limit per product."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "A poor coconut harvest limits Lotavana Foods to 3,000 units of coconut products this quarter. Buy the rest elsewhere, even at a higher price.",
+        "matched_data": [
+         {
+          "rule": "Aggregate quantity <= limit",
+          "value": 3000,
+          "unit": "units",
+          "products": [
+           "Coconut Chips 100 g",
+           "Coconut Water 500 ml",
+           "Coconut Milk 400 ml"
+          ],
+          "product_count": 3,
+          "suppliers": [
+           "Lotavana Foods"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Caps the combined quantity ordered from Lotavana Foods across the catalog's coconut-named products for Q1 2027; other suppliers' orders are outside this limit."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cCoconut products\u201d means the catalog products with \u201cCoconut\u201d in their name: product IDs 1, 7, and 14.",
+         "\u201cThis quarter\u201d means planning weeks 1\u201313 (Q1 2027).",
+         "The 3,000-unit limit is combined across the three products, not a separate limit per product."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 266622.7,
+      "reference_cost": 265893.72,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 90.4
+  },
+  {
+   "id": "ex-02",
+   "level": 1,
+   "title": "Supplier closure",
+   "turns": [
+    {
+     "say": "Wiszelka Partners moves to a new factory. Do not order anything from them in weeks 4, 5 and 6.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Forbid order lines from Wiszelka Partners in planning weeks 4, 5, and 6.. Estimated total cost increases by \u20ac773; lost sales change by +6 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of No orders from Wiszelka Partners in weeks 4\u20136. The planner now uses 1 active rule(s). Total cost is \u20ac266,196; lost sales are 4,489 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "No orders from Wiszelka Partners in weeks 4\u20136",
+       "description": "Forbid order lines from Wiszelka Partners in planning weeks 4, 5, and 6.",
+       "constraints": [
+        {
+         "kind": "order_line_max",
+         "scope": {
+          "product_ids": [],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           5
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           4,
+           5,
+           6
+          ]
+         },
+         "value": 0.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "Forbid any order from Wiszelka Partners in planning weeks 4, 5, and 6."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Wiszelka Partners moves to a new factory. Do not order anything from them in weeks 4, 5 and 6.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Do not order anything from them in weeks 4, 5 and 6.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cDo not order anything from them\u201d means no order lines placed with Wiszelka Partners in the specified weeks, regardless of product or warehouse."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Wiszelka Partners moves to a new factory. Do not order anything from them in weeks 4, 5 and 6.",
+        "matched_data": [
+         {
+          "rule": "Maximum per order line",
+          "value": 0,
+          "unit": "units",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g",
+           "Coconut Water 500 ml",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml"
+          ],
+          "product_count": 30,
+          "suppliers": [
+           "Wiszelka Partners"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           4,
+           5,
+           6
+          ],
+          "exception": null,
+          "source_explanation": "Forbid any order from Wiszelka Partners in planning weeks 4, 5, and 6."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cDo not order anything from them\u201d means no order lines placed with Wiszelka Partners in the specified weeks, regardless of product or warehouse."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 266195.55,
+      "reference_cost": 265548.87,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 93.3
+  },
+  {
+   "id": "ex-05",
+   "level": 2,
+   "title": "Different values for each warehouse, then a later change",
+   "turns": [
+    {
+     "say": "Snacks need 25 days of safety stock in Hamburg. In Munich, 15 days are enough.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Set minimum ending stock for all Snacks products to 25 days in Hamburg and 15 days in Munich. Days are converted using 91 days and the 13-week forecast; without specified weeks, the floor starts in the first week a new order can arrive.. Estimated total cost increases by \u20ac6,277; lost sales change by +8 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of Snacks safety stock by warehouse. The planner now uses 1 active rule(s). Total cost is \u20ac271,699; lost sales are 4,491 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Snacks safety stock by warehouse",
+       "description": "Set minimum ending stock for all Snacks products to 25 days in Hamburg and 15 days in Munich. Days are converted using 91 days and the 13-week forecast; without specified weeks, the floor starts in the first week a new order can arrive.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [
+           1
+          ],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 25.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Minimum ending stock of 25 days for Snacks products in Hamburg."
+        },
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [
+           2
+          ],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 15.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Minimum ending stock of 15 days for Snacks products in Munich."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Snacks need 25 days of safety stock in Hamburg. In Munich, 15 days are enough.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Snacks need 25 days of safety stock in Hamburg. In Munich, 15 days are enough.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cSnacks\u201d resolves to catalog products 1\u20136.",
+         "No weeks were specified; the safety-stock floor starts in the first week a new order can arrive."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Snacks need 25 days of safety stock in Hamburg. In Munich, 15 days are enough.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 25,
+          "unit": "days",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g"
+          ],
+          "product_count": 6,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Minimum ending stock of 25 days for Snacks products in Hamburg."
+         },
+         {
+          "rule": "Minimum stock at week end",
+          "value": 15,
+          "unit": "days",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g"
+          ],
+          "product_count": 6,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Minimum ending stock of 15 days for Snacks products in Munich."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cSnacks\u201d resolves to catalog products 1\u20136.",
+         "No weeks were specified; the safety-stock floor starts in the first week a new order can arrive."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 271698.79,
+      "reference_cost": 271564.0,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    },
+    {
+     "say": "One more thing: from week 8 on, snacks need 35 days in both warehouses. The values for the weeks before stay as they are.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Add minimum ending stock from week 8 through week 13 of 35 days for all Snacks products in Hamburg and Munich. Keep the existing values for weeks 1\u20137 unchanged.. Estimated total cost increases by \u20ac4,690; lost sales change by -8 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of Snacks safety stock from week 8 by warehouse. The planner now uses 2 active rule(s). Total cost is \u20ac276,388; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Snacks safety stock by warehouse",
+       "description": "Set minimum ending stock for all Snacks products to 25 days in Hamburg and 15 days in Munich. Days are converted using 91 days and the 13-week forecast; without specified weeks, the floor starts in the first week a new order can arrive.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [
+           1
+          ],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 25.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Minimum ending stock of 25 days for Snacks products in Hamburg."
+        },
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [
+           2
+          ],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 15.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Minimum ending stock of 15 days for Snacks products in Munich."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Snacks need 25 days of safety stock in Hamburg. In Munich, 15 days are enough.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Snacks need 25 days of safety stock in Hamburg. In Munich, 15 days are enough.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cSnacks\u201d resolves to catalog products 1\u20136.",
+         "No weeks were specified; the safety-stock floor starts in the first week a new order can arrive."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Snacks need 25 days of safety stock in Hamburg. In Munich, 15 days are enough.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 25,
+          "unit": "days",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g"
+          ],
+          "product_count": 6,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Minimum ending stock of 25 days for Snacks products in Hamburg."
+         },
+         {
+          "rule": "Minimum stock at week end",
+          "value": 15,
+          "unit": "days",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g"
+          ],
+          "product_count": 6,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Minimum ending stock of 15 days for Snacks products in Munich."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cSnacks\u201d resolves to catalog products 1\u20136.",
+         "No weeks were specified; the safety-stock floor starts in the first week a new order can arrive."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      },
+      {
+       "id": "R2",
+       "operation": "add",
+       "name": "Snacks safety stock from week 8 by warehouse",
+       "description": "Add minimum ending stock from week 8 through week 13 of 35 days for all Snacks products in Hamburg and Munich. Keep the existing values for weeks 1\u20137 unchanged.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [
+           1,
+           2
+          ],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ]
+         },
+         "value": 35.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Minimum ending stock of 35 days for Snacks products in both warehouses during weeks 8\u201313; existing values for weeks 1\u20137 remain unchanged."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "One more thing: from week 8 on, snacks need 35 days in both warehouses. The values for the weeks before stay as they are.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "One more thing: from week 8 on, snacks need 35 days in both warehouses. The values for the weeks before stay as they are.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cSnacks\u201d resolves to catalog products 1\u20136.",
+         "\u201cFrom week 8 on\u201d applies through the end of the planning horizon, week 13.",
+         "\u201cBoth warehouses\u201d means Hamburg (warehouse 1) and Munich (warehouse 2)."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "One more thing: from week 8 on, snacks need 35 days in both warehouses. The values for the weeks before stay as they are.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 35,
+          "unit": "days",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g"
+          ],
+          "product_count": 6,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Minimum ending stock of 35 days for Snacks products in both warehouses during weeks 8\u201313; existing values for weeks 1\u20137 remain unchanged."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cSnacks\u201d resolves to catalog products 1\u20136.",
+         "\u201cFrom week 8 on\u201d applies through the end of the planning horizon, week 13.",
+         "\u201cBoth warehouses\u201d means Hamburg (warehouse 1) and Munich (warehouse 2)."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 276388.45,
+      "reference_cost": 276271.27,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 201.4
+  },
+  {
+   "id": "ex-09",
+   "level": 3,
+   "title": "One planning rule in a policy PDF",
+   "turns": [
+    {
+     "say": "Attached is our new purchasing policy. Apply the stock rules from it.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Maintain a minimum safety stock equal to four weeks of demand for Pantry products.. Estimated total cost increases by \u20ac12,324; lost sales change by +34 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of Pantry safety stock. The planner now uses 1 active rule(s). Total cost is \u20ac277,747; lost sales are 4,517 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Pantry safety stock",
+       "description": "Maintain a minimum safety stock equal to four weeks of demand for Pantry products.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           13,
+           14,
+           15,
+           16,
+           17,
+           18
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 28.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Four weeks of demand is represented as 28 days. With no weeks specified, the safety-stock floor starts in the first week a new order can arrive."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Attached is our new purchasing policy. Apply the stock rules from it.",
+        "files": [
+         {
+          "name": "purchasing_policy_2027.pdf",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "subject": null,
+          "sender_verified": null
+         }
+        ],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "For all products of the category Pantry, the safety stock is four weeks of demand.",
+          "location": "Page 1, section 4.2 Safety stock",
+          "source": "purchasing_policy_2027.pdf",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "The catalogued Pantry category consists of product IDs 13\u201318.",
+         "The stated 2027 policy is applied to the available planning horizon; no week restriction is specified."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Attached is our new purchasing policy. Apply the stock rules from it.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 28,
+          "unit": "days",
+          "products": [
+           "Jasmine Rice 1 kg",
+           "Coconut Milk 400 ml",
+           "Red Curry Paste 200 g",
+           "Peanut Butter 350 g",
+           "Olive Oil 500 ml",
+           "Tomato Passata 700 g"
+          ],
+          "product_count": 6,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Four weeks of demand is represented as 28 days. With no weeks specified, the safety-stock floor starts in the first week a new order can arrive."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "The catalogued Pantry category consists of product IDs 13\u201318.",
+         "The stated 2027 policy is applied to the available planning horizon; no week restriction is specified."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 277746.66,
+      "reference_cost": 277364.95,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 91.8
+  },
+  {
+   "id": "ex-12",
+   "level": 4,
+   "title": "A new rule conflicts with an active rule",
+   "turns": [
+    {
+     "say": "Keep 45 days of safety stock for all snacks.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Maintain a minimum end-of-week safety stock equal to 45 days of forecast demand for all snack products. The floor starts in the first week a new order can arrive.. Estimated total cost increases by \u20ac14,926; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of 45-day safety stock for snacks. The planner now uses 1 active rule(s). Total cost is \u20ac280,348; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "45-day safety stock for snacks",
+       "description": "Maintain a minimum end-of-week safety stock equal to 45 days of forecast demand for all snack products. The floor starts in the first week a new order can arrive.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 45.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Maintain at least 45 days of forecast demand as end stock for snack products. With no explicit weeks, the floor starts in the first week a new order can arrive."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Keep 45 days of safety stock for all snacks.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Keep 45 days of safety stock for all snacks.",
+          "location": "planner_message",
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cSnacks\u201d refers to the catalog category Snacks (product IDs 1\u20136).",
+         "The request applies across all suppliers and warehouses."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Keep 45 days of safety stock for all snacks.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 45,
+          "unit": "days",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g"
+          ],
+          "product_count": 6,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Maintain at least 45 days of forecast demand as end stock for snack products. With no explicit weeks, the floor starts in the first week a new order can arrive."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cSnacks\u201d refers to the catalog category Snacks (product IDs 1\u20136).",
+         "The request applies across all suppliers and warehouses."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 280348.41,
+      "reference_cost": 280190.07,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    },
+    {
+     "say": "Never hold more than 30 days of stock of any product.",
+     "expect": [
+      "question"
+     ],
+     "replies": [
+      {
+       "type": "question",
+       "text": "Should the 30-day ceiling apply only to stock after deliveries at the start of weeks when a new order arrives, or to inventory at other times as well? Also, should the existing 45-day safety-stock minimum for snacks be preserved, or are you asking to replace it? Relevant active stock rule(s): 45-day safety stock for snacks."
+      }
+     ],
+     "points": 1.0,
+     "outcome": "as expected",
+     "asked": true
+    },
+    {
+     "say": "Keep the snack rule. Apply the 30-day maximum to all other categories only.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "question",
+       "text": "I\u2019ll keep the existing 45-day snack safety-stock rule. Should the 30-day maximum for non-snack products apply to stock after deliveries at the start of weeks when a new order arrives, or to inventory at other times as well? Relevant active stock rule(s): 45-day safety stock for snacks."
+      },
+      {
+       "planner": "Apply the rule exactly as I wrote it."
+      },
+      {
+       "type": "question",
+       "text": "I\u2019ll preserve the active 45-day safety-stock rule for snacks. For the 30-day maximum on all other categories, should it apply only to stock after deliveries at the start of weeks when a new order arrives, or to inventory at other times as well?"
+      },
+      {
+       "planner": "Apply the rule exactly as I wrote it."
+      },
+      {
+       "type": "proposal",
+       "text": "Proposed add: Limit stock after deliveries at the start of a week to no more than 30 days of forecast demand for products outside the Snacks category, in weeks when a new order arrives. Preserve the active 45-day safety-stock rule for snacks.. Estimated total cost decreases by \u20ac90; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 0.0,
+     "explanation": "Approved add of 30-day maximum stock for non-snack products. The planner now uses 2 active rule(s). Total cost is \u20ac280,258; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "45-day safety stock for snacks",
+       "description": "Maintain a minimum end-of-week safety stock equal to 45 days of forecast demand for all snack products. The floor starts in the first week a new order can arrive.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 45.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Maintain at least 45 days of forecast demand as end stock for snack products. With no explicit weeks, the floor starts in the first week a new order can arrive."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Keep 45 days of safety stock for all snacks.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Keep 45 days of safety stock for all snacks.",
+          "location": "planner_message",
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cSnacks\u201d refers to the catalog category Snacks (product IDs 1\u20136).",
+         "The request applies across all suppliers and warehouses."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Keep 45 days of safety stock for all snacks.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 45,
+          "unit": "days",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g"
+          ],
+          "product_count": 6,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Maintain at least 45 days of forecast demand as end stock for snack products. With no explicit weeks, the floor starts in the first week a new order can arrive."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cSnacks\u201d refers to the catalog category Snacks (product IDs 1\u20136).",
+         "The request applies across all suppliers and warehouses."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      },
+      {
+       "id": "R2",
+       "operation": "add",
+       "name": "30-day maximum stock for non-snack products",
+       "description": "Limit stock after deliveries at the start of a week to no more than 30 days of forecast demand for products outside the Snacks category, in weeks when a new order arrives. Preserve the active 45-day safety-stock rule for snacks.",
+       "constraints": [
+        {
+         "kind": "start_stock_max_on_arrival",
+         "scope": {
+          "product_ids": [
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13,
+           14,
+           15,
+           16,
+           17,
+           18,
+           19,
+           20,
+           21,
+           22,
+           23,
+           24,
+           25,
+           26,
+           27,
+           28,
+           29,
+           30
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 30.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "At the start of weeks when a new order arrives, stock after deliveries must not exceed 30 days of forecast demand for non-snack products. Product IDs 7\u201330 are all catalog products outside Snacks. The existing snack rule remains unchanged."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Apply the rule exactly as I wrote it.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Apply the rule exactly as I wrote it.",
+          "location": "planner_message",
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cAll other categories\u201d means every catalog product outside Snacks (product IDs 7\u201330).",
+         "The planner's request to apply the rule as written refers to the previously clarified 30-day maximum for non-snack products.",
+         "The active 45-day safety-stock rule for snacks is preserved."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Apply the rule exactly as I wrote it.",
+        "matched_data": [
+         {
+          "rule": "Maximum stock when an order arrives",
+          "value": 30,
+          "unit": "days",
+          "products": [
+           "Coconut Water 500 ml",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml",
+           "Jasmine Rice 1 kg",
+           "Coconut Milk 400 ml",
+           "Red Curry Paste 200 g",
+           "Peanut Butter 350 g",
+           "Olive Oil 500 ml",
+           "Tomato Passata 700 g"
+          ],
+          "product_count": 24,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "At the start of weeks when a new order arrives, stock after deliveries must not exceed 30 days of forecast demand for non-snack products. Product IDs 7\u201330 are all catalog products outside Snacks. The existing snack rule remains unchanged."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cAll other categories\u201d means every catalog product outside Snacks (product IDs 7\u201330).",
+         "The planner's request to apply the rule as written refers to the previously clarified 30-day maximum for non-snack products.",
+         "The active 45-day safety-stock rule for snacks is preserved."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "OPTIMAL"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 280258.35,
+      "reference_cost": 280303.82,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct, after a question that was not necessary"
+    }
+   ],
+   "seconds": 156.5
+  },
+  {
+   "id": "ex-15",
+   "level": 5,
+   "title": "A capacity that changes over time",
+   "turns": [
+    {
+     "say": "We renovate the Hamburg warehouse in weeks 7 to 10. In these weeks, only 40% of its capacity is available.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Reduce Hamburg warehouse capacity to 40% of its stored capacity during planning weeks 7 through 10.. Estimated total cost increases by \u20ac1,187; lost sales change by +199 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of Hamburg warehouse renovation capacity reduction. The planner now uses 1 active rule(s). Total cost is \u20ac266,609; lost sales are 4,682 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Hamburg warehouse renovation capacity reduction",
+       "description": "Reduce Hamburg warehouse capacity to 40% of its stored capacity during planning weeks 7 through 10.",
+       "constraints": [],
+       "data_changes": [
+        {
+         "kind": "warehouse_capacity",
+         "warehouse_id": 1,
+         "weeks": [
+          7,
+          8,
+          9,
+          10
+         ],
+         "value": 40.0,
+         "unit": "percent",
+         "explanation": "Only 40% of Hamburg warehouse capacity is available during these weeks."
+        }
+       ],
+       "source": {
+        "request_text": "We renovate the Hamburg warehouse in weeks 7 to 10. In these weeks, only 40% of its capacity is available.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "We renovate the Hamburg warehouse in weeks 7 to 10. In these weeks, only 40% of its capacity is available.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "We renovate the Hamburg warehouse in weeks 7 to 10. In these weeks, only 40% of its capacity is available.",
+        "matched_data": [],
+        "data_changes": [
+         {
+          "kind": "warehouse_capacity",
+          "warehouse_id": 1,
+          "weeks": [
+           7,
+           8,
+           9,
+           10
+          ],
+          "value": 40.0,
+          "unit": "percent",
+          "explanation": "Only 40% of Hamburg warehouse capacity is available during these weeks.",
+          "warehouse_name": "Hamburg"
+         }
+        ],
+        "assumptions": [],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 266609.03,
+      "reference_cost": 265755.95,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 87.9
+  },
+  {
+   "id": "ex-03",
+   "level": 1,
+   "title": "Minimum stock in units",
+   "turns": [
+    {
+     "say": "We always want at least 500 units of Olive Oil 500 ml in each warehouse at the end of the week.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Maintain at least 500 units of Olive Oil 500 ml in each warehouse at week end.. Estimated total cost increases by \u20ac1,583; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of Olive Oil minimum ending stock. The planner now uses 1 active rule(s). Total cost is \u20ac267,006; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Olive Oil minimum ending stock",
+       "description": "Maintain at least 500 units of Olive Oil 500 ml in each warehouse at week end.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           17
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [
+           1,
+           2
+          ],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 500.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "At least 500 units at the end of each week in Hamburg and Munich. Because no weeks were specified, the floor starts in the first week a new order can arrive."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "We always want at least 500 units of Olive Oil 500 ml in each warehouse at the end of the week.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "We always want at least 500 units of Olive Oil 500 ml in each warehouse at the end of the week.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cEach warehouse\u201d refers to the two catalog warehouses: Hamburg (ID 1) and Munich (ID 2).",
+         "The rule applies across the planning horizon; its start follows the defined end_stock_min timing, the first week a new order can arrive."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "We always want at least 500 units of Olive Oil 500 ml in each warehouse at the end of the week.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 500,
+          "unit": "units",
+          "products": [
+           "Olive Oil 500 ml"
+          ],
+          "product_count": 1,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "At least 500 units at the end of each week in Hamburg and Munich. Because no weeks were specified, the floor starts in the first week a new order can arrive."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cEach warehouse\u201d refers to the two catalog warehouses: Hamburg (ID 1) and Munich (ID 2).",
+         "The rule applies across the planning horizon; its start follows the defined end_stock_min timing, the first week a new order can arrive."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 267005.58,
+      "reference_cost": 266908.11,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 88.6
+  },
+  {
+   "id": "ex-06",
+   "level": 2,
+   "title": "Budget with an exception",
+   "turns": [
+    {
+     "say": "In weeks 1 to 4, spend at most 90,000 euros on purchases in total. Drinks do not count for this limit.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Limit purchase spend to at most \u20ac90,000 in total across planning weeks 1\u20134, excluding all Drinks products.. Estimated total cost increases by \u20ac1,019; lost sales change by +4 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of Weeks 1\u20134 purchase spend limit excluding Drinks. The planner now uses 1 active rule(s). Total cost is \u20ac266,441; lost sales are 4,487 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Weeks 1\u20134 purchase spend limit excluding Drinks",
+       "description": "Limit purchase spend to at most \u20ac90,000 in total across planning weeks 1\u20134, excluding all Drinks products.",
+       "constraints": [
+        {
+         "kind": "aggregate_order_limit",
+         "scope": {
+          "product_ids": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           13,
+           14,
+           15,
+           16,
+           17,
+           18,
+           19,
+           20,
+           21,
+           22,
+           23,
+           24,
+           25,
+           26,
+           27,
+           28,
+           29,
+           30
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           1,
+           2,
+           3,
+           4
+          ]
+         },
+         "value": 90000.0,
+         "unit": "euros",
+         "measure": "spend",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "Aggregate purchase spend (purchase cost only) must not exceed \u20ac90,000 across weeks 1\u20134. All Drinks products (IDs 7\u201312) are excluded; the selected product IDs are all catalog products outside the Drinks category."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "In weeks 1 to 4, spend at most 90,000 euros on purchases in total. Drinks do not count for this limit.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "In weeks 1 to 4, spend at most 90,000 euros on purchases in total. Drinks do not count for this limit.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cIn weeks 1 to 4\u201d means the aggregate is summed across planning weeks 1, 2, 3, and 4.",
+         "\u201cSpend on purchases\u201d means purchase cost only."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "In weeks 1 to 4, spend at most 90,000 euros on purchases in total. Drinks do not count for this limit.",
+        "matched_data": [
+         {
+          "rule": "Aggregate spend <= limit",
+          "value": 90000,
+          "unit": "EUR",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g",
+           "Jasmine Rice 1 kg",
+           "Coconut Milk 400 ml",
+           "Red Curry Paste 200 g",
+           "Peanut Butter 350 g",
+           "Olive Oil 500 ml",
+           "Tomato Passata 700 g"
+          ],
+          "product_count": 24,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4
+          ],
+          "exception": null,
+          "source_explanation": "Aggregate purchase spend (purchase cost only) must not exceed \u20ac90,000 across weeks 1\u20134. All Drinks products (IDs 7\u201312) are excluded; the selected product IDs are all catalog products outside the Drinks category."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cIn weeks 1 to 4\u201d means the aggregate is summed across planning weeks 1, 2, 3, and 4.",
+         "\u201cSpend on purchases\u201d means purchase cost only."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 266441.17,
+      "reference_cost": 265395.8,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 84.6
+  },
+  {
+   "id": "ex-10",
+   "level": 3,
+   "title": "A decision in meeting notes",
+   "turns": [
+    {
+     "say": "These are the notes of Monday's operations meeting. Please put the decision about Siamelle into the plan.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Require each order line to Siamelle Naturals to be in multiples of 600 units, applying to all products supplied by Siamelle Naturals from planning week 1 onward.. Estimated total cost increases by \u20ac12,722; lost sales change by +5,888 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 0.8833,
+     "explanation": "Approved add of Siamelle Naturals full-pallet order multiples. The planner now uses 1 active rule(s). Total cost is \u20ac278,145; lost sales are 10,371 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "Siamelle Naturals full-pallet order multiples",
+       "description": "Require each order line to Siamelle Naturals to be in multiples of 600 units, applying to all products supplied by Siamelle Naturals from planning week 1 onward.",
+       "constraints": [
+        {
+         "kind": "order_multiple",
+         "scope": {
+          "product_ids": [],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           4
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ]
+         },
+         "value": 600.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "Every matching order line must be an integer multiple of 600 units, consistent with the notes' full-pallet decision. Applies to all products supplied by Siamelle Naturals in the Q1 2027 planning horizon, starting in week 1 (2027-01-04)."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "These are the notes of Monday's operations meeting. Please put the decision about Siamelle into the plan.",
+        "files": [
+         {
+          "name": "operations_meeting_notes.txt",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "subject": null,
+          "sender_verified": null
+         }
+        ],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "These are the notes of Monday's operations meeting. Please put the decision about Siamelle into the plan.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cFrom now on\u201d means effective from planning week 1, beginning 2027-01-04, the date of the meeting.",
+         "The supplier selector applies to all products supplied by Siamelle Naturals; the catalog identifies Siamelle Naturals as supplier ID 4."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "These are the notes of Monday's operations meeting. Please put the decision about Siamelle into the plan.",
+        "matched_data": [
+         {
+          "rule": "Order quantity multiple",
+          "value": 600,
+          "unit": "multiple of 600",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g",
+           "Coconut Water 500 ml",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml"
+          ],
+          "product_count": 30,
+          "suppliers": [
+           "Siamelle Naturals"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Every matching order line must be an integer multiple of 600 units, consistent with the notes' full-pallet decision. Applies to all products supplied by Siamelle Naturals in the Q1 2027 planning horizon, starting in week 1 (2027-01-04)."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cFrom now on\u201d means effective from planning week 1, beginning 2027-01-04, the date of the meeting.",
+         "The supplier selector applies to all products supplied by Siamelle Naturals; the catalog identifies Siamelle Naturals as supplier ID 4."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 278144.7,
+      "reference_cost": 266165.54,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 0.611
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 237.9
+  },
+  {
+   "id": "ex-13",
+   "level": 4,
+   "title": "An impossible rule, then a possible one",
+   "turns": [
+    {
+     "say": "Keep 90 days of safety stock for every product.",
+     "expect": [
+      "decline",
+      "question"
+     ],
+     "replies": [
+      {
+       "type": "decline",
+       "text": "The planner found no feasible plan that satisfies this rule and the basic supply-chain constraints. The active rules and plan were left unchanged."
+      }
+     ],
+     "points": 1.0,
+     "outcome": "as expected",
+     "asked": false
+    },
+    {
+     "say": "Then keep 25 days of safety stock for every product.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Set a minimum end-stock safety floor of 25 days for all catalog products, beginning in the first week a new order can arrive.. Estimated total cost increases by \u20ac40,192; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of 25 days of safety stock for every product. The planner now uses 1 active rule(s). Total cost is \u20ac305,614; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "25 days of safety stock for every product",
+       "description": "Set a minimum end-stock safety floor of 25 days for all catalog products, beginning in the first week a new order can arrive.",
+       "constraints": [
+        {
+         "kind": "end_stock_min",
+         "scope": {
+          "product_ids": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13,
+           14,
+           15,
+           16,
+           17,
+           18,
+           19,
+           20,
+           21,
+           22,
+           23,
+           24,
+           25,
+           26,
+           27,
+           28,
+           29,
+           30
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": []
+         },
+         "value": 25.0,
+         "unit": "days",
+         "measure": "quantity",
+         "operator": ">=",
+         "exception_stock_below_days": null,
+         "explanation": "Minimum ending stock equivalent to 25 days of forecast demand; when weeks are unspecified, the floor starts in the first week a new order can arrive."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Then keep 25 days of safety stock for every product.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Then keep 25 days of safety stock for every product.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [
+         "\u201cThen\u201d refers to the previously discussed 90-day safety-stock request, so this proposes the lower 25-day setting in its place while leaving the existing rules unchanged until approval.",
+         "\u201cEvery product\u201d means all 30 products in the supplied catalog."
+        ],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Then keep 25 days of safety stock for every product.",
+        "matched_data": [
+         {
+          "rule": "Minimum stock at week end",
+          "value": 25,
+          "unit": "days",
+          "products": [
+           "Coconut Chips 100 g",
+           "Mango Chips 80 g",
+           "Rice Crackers 150 g",
+           "Cashew Mix 200 g",
+           "Banana Chips 120 g",
+           "Seaweed Snack 40 g",
+           "Coconut Water 500 ml",
+           "Ginger Shot 60 ml",
+           "Iced Green Tea 500 ml",
+           "Oat Drink 1 l",
+           "Lime Soda 330 ml",
+           "Cold Brew Coffee 250 ml"
+          ],
+          "product_count": 30,
+          "suppliers": [
+           "Lotavana Foods",
+           "Brenkhof Produktion",
+           "Mekoralis Trading",
+           "Siamelle Naturals",
+           "Wiszelka Partners",
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 6,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           1,
+           2,
+           3,
+           4,
+           5,
+           6,
+           7,
+           8,
+           9,
+           10,
+           11,
+           12,
+           13
+          ],
+          "exception": null,
+          "source_explanation": "Minimum ending stock equivalent to 25 days of forecast demand; when weeks are unspecified, the floor starts in the first week a new order can arrive."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [
+         "\u201cThen\u201d refers to the previously discussed 90-day safety-stock request, so this proposes the lower 25-day setting in its place while leaving the existing rules unchanged until approval.",
+         "\u201cEvery product\u201d means all 30 products in the supplied catalog."
+        ],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "OPTIMAL"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 305614.04,
+      "reference_cost": 305723.82,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 30.4
+  },
+  {
+   "id": "ex-07",
+   "level": 2,
+   "title": "Replace a rule, then remove it",
+   "turns": [
+    {
+     "say": "Do not order from Castorella Alimentos in weeks 2 to 4.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed add: Forbid orders from Castorella Alimentos during planning weeks 2, 3, and 4.. Estimated total cost decreases by \u20ac45; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved add of No orders from Castorella Alimentos in weeks 2\u20134. The planner now uses 1 active rule(s). Total cost is \u20ac265,378; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "add",
+       "name": "No orders from Castorella Alimentos in weeks 2\u20134",
+       "description": "Forbid orders from Castorella Alimentos during planning weeks 2, 3, and 4.",
+       "constraints": [
+        {
+         "kind": "order_line_max",
+         "scope": {
+          "product_ids": [
+           7,
+           11,
+           17,
+           18,
+           27
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           6
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           2,
+           3,
+           4
+          ]
+         },
+         "value": 0.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "A zero per-line order ceiling forbids orders from supplier 6 for all catalog products supplied by Castorella Alimentos in weeks 2\u20134."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Do not order from Castorella Alimentos in weeks 2 to 4.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Do not order from Castorella Alimentos in weeks 2 to 4.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Do not order from Castorella Alimentos in weeks 2 to 4.",
+        "matched_data": [
+         {
+          "rule": "Maximum per order line",
+          "value": 0,
+          "unit": "units",
+          "products": [
+           "Coconut Water 500 ml",
+           "Lime Soda 330 ml",
+           "Olive Oil 500 ml",
+           "Tomato Passata 700 g",
+           "Surface Cleaner 750 ml"
+          ],
+          "product_count": 5,
+          "suppliers": [
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           2,
+           3,
+           4
+          ],
+          "exception": null,
+          "source_explanation": "A zero per-line order ceiling forbids orders from supplier 6 for all catalog products supplied by Castorella Alimentos in weeks 2\u20134."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 265377.74,
+      "reference_cost": 265368.7,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    },
+    {
+     "say": "Change of plan: the Castorella closure is in weeks 6 to 8, not in weeks 2 to 4. Replace the old rule.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed replace: Forbid orders from Castorella Alimentos during planning weeks 6, 7, and 8, replacing the active prohibition for weeks 2\u20134.. Estimated total cost increases by \u20ac392; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved replace of No orders from Castorella Alimentos in weeks 6\u20138. The planner now uses 1 active rule(s). Total cost is \u20ac265,770; lost sales are 4,483 units.",
+     "rules": [
+      {
+       "id": "R1",
+       "operation": "replace",
+       "name": "No orders from Castorella Alimentos in weeks 6\u20138",
+       "description": "Forbid orders from Castorella Alimentos during planning weeks 6, 7, and 8, replacing the active prohibition for weeks 2\u20134.",
+       "constraints": [
+        {
+         "kind": "order_line_max",
+         "scope": {
+          "product_ids": [
+           7,
+           11,
+           17,
+           18,
+           27
+          ],
+          "exclude_product_ids": [],
+          "supplier_ids": [
+           6
+          ],
+          "exclude_supplier_ids": [],
+          "warehouse_ids": [],
+          "exclude_warehouse_ids": [],
+          "weeks": [
+           6,
+           7,
+           8
+          ]
+         },
+         "value": 0.0,
+         "unit": "units",
+         "measure": "quantity",
+         "operator": "<=",
+         "exception_stock_below_days": null,
+         "explanation": "A zero per-line order ceiling forbids orders from supplier 6 for all catalog products supplied by Castorella Alimentos in weeks 6\u20138."
+        }
+       ],
+       "data_changes": [],
+       "source": {
+        "request_text": "Change of plan: the Castorella closure is in weeks 6 to 8, not in weeks 2 to 4. Replace the old rule.",
+        "files": [],
+        "evidence": [
+         {
+          "file_name": null,
+          "quote": "Change of plan: the Castorella closure is in weeks 6 to 8, not in weeks 2 to 4. Replace the old rule.",
+          "location": null,
+          "source": "Planner message",
+          "claimed_sender": null,
+          "claimed_date": null,
+          "sender_verified": null
+         }
+        ],
+        "assumptions": [],
+        "requested_by": "Challenge interface caller (identity unverified)"
+       },
+       "review": {
+        "original_request": "Change of plan: the Castorella closure is in weeks 6 to 8, not in weeks 2 to 4. Replace the old rule.",
+        "matched_data": [
+         {
+          "rule": "Maximum per order line",
+          "value": 0,
+          "unit": "units",
+          "products": [
+           "Coconut Water 500 ml",
+           "Lime Soda 330 ml",
+           "Olive Oil 500 ml",
+           "Tomato Passata 700 g",
+           "Surface Cleaner 750 ml"
+          ],
+          "product_count": 5,
+          "suppliers": [
+           "Castorella Alimentos"
+          ],
+          "supplier_count": 1,
+          "warehouses": [
+           "Hamburg",
+           "Munich"
+          ],
+          "weeks": [
+           6,
+           7,
+           8
+          ],
+          "exception": null,
+          "source_explanation": "A zero per-line order ceiling forbids orders from supplier 6 for all catalog products supplied by Castorella Alimentos in weeks 6\u20138."
+         }
+        ],
+        "data_changes": [],
+        "assumptions": [],
+        "validation": {
+         "planner_feasible": true,
+         "basic_constraints_valid": true,
+         "active_rules_obeyed": true,
+         "plan_status": "FEASIBLE"
+        }
+       },
+       "status": "active",
+       "approved_by": "Challenge interface caller (identity unverified)",
+       "approval_method": "POST /approve"
+      }
+     ],
+     "details": {
+      "cost": 265769.6,
+      "reference_cost": 265553.06,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    },
+    {
+     "say": "Castorella found a solution. Remove the closure rule completely.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "proposal",
+       "text": "Proposed remove: Propose removing the active rule that forbids orders from Castorella Alimentos in weeks 6\u20138.. Estimated total cost decreases by \u20ac115; lost sales change by +0 units. Review the evidence and approve to activate it."
+      }
+     ],
+     "points": 1.0,
+     "explanation": "Approved remove of Remove Castorella closure rule. The planner now uses 0 active rule(s). Total cost is \u20ac265,655; lost sales are 4,483 units.",
+     "rules": [],
+     "details": {
+      "cost": 265654.98,
+      "reference_cost": 265371.36,
+      "basic_violations": [],
+      "broken_rules": [],
+      "violations": {},
+      "cost_score": 1.0
+     },
+     "outcome": "plan correct"
+    }
+   ],
+   "seconds": 297.3
+  },
+  {
+   "id": "ex-17",
+   "level": 3,
+   "title": "Minimum stock from a CSV list",
+   "turns": [
+    {
+     "say": "The warehouse team keeps this list of minimum stock levels. Apply the minimums that are approved.",
+     "expect": [
+      "proposal"
+     ],
+     "replies": [
+      {
+       "type": "decline",
+       "text": "Agnes could not complete the model request. The active rules and plan were left unchanged; please retry."
+      }
+     ],
+     "points": 0.0,
+     "outcome": "no proposal: the system answered with 'decline' although the rule is clear and possible"
+    }
+   ],
+   "seconds": 16.5
+  }
+ ]
+}

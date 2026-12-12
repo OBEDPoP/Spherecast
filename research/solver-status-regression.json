@@ -1,0 +1,29 @@
+{
+  "created_at_utc": "2026-12-12T06:37:52.118541+00:00",
+  "tests_passed": 3,
+  "langfuse_env_loaded": true,
+  "planner_unknown_status_preserved": "UNKNOWN",
+  "unknown_candidate_response": {
+    "type": "decline",
+    "text": "I could not finish checking this rule within the planner's search limit. That is not proof the rule is impossible. Nothing changed; retry with a narrower rule or a larger solver budget."
+  },
+  "unknown_candidate_solver_calls": [
+    "UNKNOWN"
+  ],
+  "unknown_standalone_response": {
+    "type": "decline",
+    "text": "I could not finish checking this rule within the planner's search limit. That is not proof the rule is impossible. Nothing changed; retry with a narrower rule or a larger solver budget."
+  },
+  "unknown_standalone_solver_calls": [
+    "INFEASIBLE",
+    "UNKNOWN"
+  ],
+  "proven_infeasibility_response": {
+    "type": "decline",
+    "text": "The planner found no feasible plan that satisfies this rule and the basic supply-chain constraints. The active rules and plan were left unchanged."
+  },
+  "proven_infeasibility_solver_calls": [
+    "INFEASIBLE",
+    "INFEASIBLE"
+  ]
+}

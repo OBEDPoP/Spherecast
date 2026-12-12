@@ -1,0 +1,81 @@
+{
+  "window_utc": {
+    "from": "2026-12-12T06:30:00Z",
+    "to": "2026-12-12T07:30:00Z"
+  },
+  "expected_model_generations": 35,
+  "observed_generation_observations": 33,
+  "observed_by_level": {
+    "DEFAULT": 27,
+    "ERROR": 6
+  },
+  "missing_turns": [
+    {
+      "case_id": "ex-16",
+      "turn": 1,
+      "message": "Keep 20 days of safety stock for Jasmine Rice 1 kg and Red Curry Paste 200 g."
+    },
+    {
+      "case_id": "ex-17",
+      "turn": 1,
+      "message": "The warehouse team keeps this list of minimum stock levels. Apply the minimums that are approved."
+    }
+  ],
+  "errors": [
+    {
+      "observation_id": "0d3d3ce9c568ac6f",
+      "trace_id": "b7f15f44b45c1617db3b37895f7b42cb",
+      "start_time": "2026-12-12 06:55:57.340000+00:00",
+      "level": "ERROR",
+      "status_message": "APIConnectionError: Connection error.",
+      "case_id": "ex-16",
+      "turn": 10
+    },
+    {
+      "observation_id": "68b549587e6e4f04",
+      "trace_id": "bb33b0f8dd1b9167b9b180b1ec54f51e",
+      "start_time": "2026-12-12 06:55:56.823000+00:00",
+      "level": "ERROR",
+      "status_message": "APIConnectionError: Connection error.",
+      "case_id": "ex-16",
+      "turn": 9
+    },
+    {
+      "observation_id": "90eaed8b78f72d1d",
+      "trace_id": "d1b35b7a4f2797d8ca3020bbe7fd92c3",
+      "start_time": "2026-12-12 06:55:56.397000+00:00",
+      "level": "ERROR",
+      "status_message": "APIConnectionError: Connection error.",
+      "case_id": "ex-16",
+      "turn": 8
+    },
+    {
+      "observation_id": "eb892347fca110bc",
+      "trace_id": "56770a6ba43d03ecd5d7d9849f7d8623",
+      "start_time": "2026-12-12 06:55:55.879000+00:00",
+      "level": "ERROR",
+      "status_message": "APIConnectionError: Connection error.",
+      "case_id": "ex-16",
+      "turn": 7
+    },
+    {
+      "observation_id": "bcb964837dbe25fb",
+      "trace_id": "b9bed398d4e4745ac85aa808f6cdc5a6",
+      "start_time": "2026-12-12 06:55:55.445000+00:00",
+      "level": "ERROR",
+      "status_message": "APIConnectionError: Connection error.",
+      "case_id": "ex-16",
+      "turn": 6
+    },
+    {
+      "observation_id": "1a446cf9e76a46d5",
+      "trace_id": "a1867fa986dae9fc9009444b23784459",
+      "start_time": "2026-12-12 06:55:54.801000+00:00",
+      "level": "ERROR",
+      "status_message": "APIConnectionError: Connection error.",
+      "case_id": "ex-16",
+      "turn": 5
+    }
+  ],
+  "note": "Read-only Langfuse v2 observations query; only observation IDs, timestamps, case labels, status, and error class were saved. API payloads and credentials were not copied."
+}

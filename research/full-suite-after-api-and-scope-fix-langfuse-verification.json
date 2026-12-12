@@ -1,0 +1,137 @@
+{
+  "window_utc": {
+    "from": "2026-12-12T07:50:00Z",
+    "to": "2026-12-12T08:48:26.278759+00:00"
+  },
+  "expected_model_responses": 34,
+  "observed_generations": 28,
+  "observed_by_level": {
+    "DEFAULT": 23,
+    "ERROR": 5
+  },
+  "missing_turns": [
+    {
+      "case_id": "ex-16",
+      "turn": 10,
+      "message": "Keep at least 300 units of Ginger Shot 60 ml in Munich at the end of each week."
+    },
+    {
+      "case_id": "ex-01",
+      "turn": 1,
+      "message": "Keep 30 days of safety stock for all drinks."
+    },
+    {
+      "case_id": "ex-04",
+      "turn": 1,
+      "message": "Order from Brenkhof Produktion only every second week, starting in week 1, except for products with less than 10 days of stock."
+    },
+    {
+      "case_id": "ex-08",
+      "turn": 1,
+      "message": "Please read this thread with Brenkhof and make sure the plan follows what they wrote."
+    },
+    {
+      "case_id": "ex-11",
+      "turn": 1,
+      "message": "Keep 45 days of safety stock for products from Thailand, and 20 days for all others."
+    },
+    {
+      "case_id": "ex-11",
+      "turn": 2,
+      "message": "Mekoralis Trading is in Vietnam. If a product has at least one supplier in Thailand, use 45 days."
+    }
+  ],
+  "errors": [
+    {
+      "observation_id": "ae26034cdc6c75f6",
+      "trace_id": "9335fe58e3fee85f112c77a6839ad781",
+      "start_time": "2026-12-12 08:26:00.593000+00:00",
+      "level": "ERROR",
+      "status_message": "APIConnectionError",
+      "case_id": "ex-09",
+      "turn": 1,
+      "output_summary": {
+        "error_class": "APIConnectionError",
+        "retryable": true
+      },
+      "metadata": {
+        "retryable": true,
+        "error_cause_class": "ConnectError",
+        "error_class": "APIConnectionError"
+      }
+    },
+    {
+      "observation_id": "44fec258e1a55119",
+      "trace_id": "6fca80450dae262cbc56ee4b03fa5515",
+      "start_time": "2026-12-12 08:25:47.081000+00:00",
+      "level": "ERROR",
+      "status_message": "APIConnectionError",
+      "case_id": "ex-05",
+      "turn": 2,
+      "output_summary": {
+        "error_class": "APIConnectionError",
+        "retryable": true
+      },
+      "metadata": {
+        "retryable": true,
+        "error_cause_class": "ConnectError",
+        "error_class": "APIConnectionError"
+      }
+    },
+    {
+      "observation_id": "76a75c42136f2ff5",
+      "trace_id": "699c20679df3455de5c19f7e81a060d6",
+      "start_time": "2026-12-12 08:25:45.671000+00:00",
+      "level": "ERROR",
+      "status_message": "APIConnectionError",
+      "case_id": "ex-05",
+      "turn": 1,
+      "output_summary": {
+        "error_class": "APIConnectionError",
+        "retryable": true
+      },
+      "metadata": {
+        "retryable": true,
+        "error_cause_class": "ConnectError",
+        "error_class": "APIConnectionError"
+      }
+    },
+    {
+      "observation_id": "10f661e0e9f5906a",
+      "trace_id": "0d936c7c5cb137e862b8cd1119fad3f7",
+      "start_time": "2026-12-12 08:25:44.382000+00:00",
+      "level": "ERROR",
+      "status_message": "APIConnectionError",
+      "case_id": "ex-02",
+      "turn": 1,
+      "output_summary": {
+        "error_class": "APIConnectionError",
+        "retryable": true
+      },
+      "metadata": {
+        "retryable": true,
+        "error_cause_class": "ConnectError",
+        "error_class": "APIConnectionError"
+      }
+    },
+    {
+      "observation_id": "4ce724626e69164c",
+      "trace_id": "242c309ff7c87c40256d1de438621271",
+      "start_time": "2026-12-12 08:25:42.949000+00:00",
+      "level": "ERROR",
+      "status_message": "APIConnectionError",
+      "case_id": "ex-14",
+      "turn": 1,
+      "output_summary": {
+        "error_class": "APIConnectionError",
+        "retryable": true
+      },
+      "metadata": {
+        "retryable": true,
+        "error_cause_class": "ConnectError",
+        "error_class": "APIConnectionError"
+      }
+    }
+  ],
+  "note": "Read-only Langfuse observation metadata only; no prompts, outputs, credentials, or company records were saved."
+}

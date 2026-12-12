@@ -1,0 +1,6 @@
+Failed to export spans batch due to timeout, max retries or shutdown.
+Transient error HTTPSConnectionPool(host='cloud.langfuse.com', port=443): Max retries exceeded with url: /api/public/otel/v1/traces (Caused by NameResolutionError("HTTPSConnection(host='cloud.langfuse.com', port=443): Failed to resolve 'cloud.langfuse.com' ([Errno 11001] getaddrinfo failed)")) encountered while exporting spans batch, retrying in 0.80s.
+Transient error HTTPSConnectionPool(host='cloud.langfuse.com', port=443): Max retries exceeded with url: /api/public/otel/v1/traces (Caused by NameResolutionError("HTTPSConnection(host='cloud.langfuse.com', port=443): Failed to resolve 'cloud.langfuse.com' ([Errno 11001] getaddrinfo failed)")) encountered while exporting spans batch, retrying in 2.36s.
+Failed to export spans batch due to timeout, max retries or shutdown.
+Failed to export spans batch due to timeout, max retries or shutdown.
+Failed to export spans batch due to timeout, max retries or shutdown.
