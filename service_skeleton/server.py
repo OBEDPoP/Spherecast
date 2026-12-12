@@ -27,7 +27,7 @@ KIT = Path(__file__).resolve().parents[1]
 FRONTEND_DIR = KIT / "frontend"
 # Local development keeps credentials in the workspace-level .env. In Docker,
 # credentials should be passed as environment variables (for example --env-file).
-load_dotenv(KIT / ".env")
+load_dotenv(KIT / ".env", encoding="utf-8-sig")
 
 from langfuse import get_client, propagate_attributes  # noqa: E402
 
@@ -140,7 +140,7 @@ class State:
 
 def calculate_plan(rules: list) -> dict:
     with observation("calculate-plan", {"active_rule_count": len(rules)}) as span:
-        result, _, _ = solve_rules(str(DB_PATH), rules)
+        result, _, _, _ = solve_rules(str(DB_PATH), rules)
         if result is None:
             return None
         response = {
@@ -210,11 +210,73 @@ def _next_rule_id(state: State) -> str:
     return f"R{max(numbers, default=0) + 1}"
 
 
+def _preserved_category_product_ids(text: str, rules: list[dict], data: planner.Data) -> set[int]:
+    """Resolve a named active category rule for an "all other categories" cap.
+
+    Only use a rule whose product scope exactly covers one or more named
+    categories and is otherwise unscoped. This keeps the complement safe; a
+    partial warehouse/week rule must not silently exempt a whole category.
+    """
+    if not re.search(r"\b(?:keep|preserve|retain)\b", text, re.IGNORECASE):
+        return set()
+    if not re.search(r"\ball other categor(?:y|ies)\b", text, re.IGNORECASE):
+        return set()
+
+    category_to_products: dict[str, set[int]] = {}
+    for product_id, product in data.products.items():
+        category = str(product.get("category") or "").strip()
+        if category:
+            category_to_products.setdefault(category, set()).add(product_id)
+
+    def category_mentioned(category: str) -> bool:
+        singular = category[:-1] if category.casefold().endswith("s") else category
+        return bool(re.search(rf"\b{re.escape(singular)}s?\b", text, re.IGNORECASE))
+
+    all_product_ids = set(data.products)
+    for rule in rules:
+        for constraint in rule.get("constraints", []):
+            if constraint.get("kind") not in {"end_stock_min", "start_stock_max_on_arrival"}:
+                continue
+            scope = constraint.get("scope") or {}
+            # A broad active rule cannot safely be treated as one named category.
+            if any(scope.get(key) for key in (
+                "supplier_ids", "exclude_supplier_ids", "warehouse_ids",
+                "exclude_warehouse_ids", "weeks",
+            )):
+                continue
+            selected = set(scope.get("product_ids") or [])
+            if not selected:
+                selected = all_product_ids.copy()
+            selected -= set(scope.get("exclude_product_ids") or [])
+            if not selected or not selected <= all_product_ids:
+                continue
+
+            selected_categories = {
+                str(data.products[product_id].get("category") or "")
+                for product_id in selected
+            }
+            mentioned_categories = {
+                category for category in selected_categories
+                if category in category_to_products and category_mentioned(category)
+            }
+            if not mentioned_categories or mentioned_categories != selected_categories:
+                continue
+
+            exact_category_scope = set().union(
+                *(category_to_products[category] for category in selected_categories)
+            )
+            if selected == exact_category_scope:
+                return selected
+    return set()
+
+
 def _message_result(state: State, text: str, files: list, *, scenario: bool = False) -> dict:
     base_data = planner.load_data(str(DB_PATH))
     parsed, documents, trace_meta = interpret_request(
         text, files, base_data, state.rules, state.history, langfuse_client=LANGFUSE,
     )
+    if LANGFUSE is not None:
+        LANGFUSE.update_current_span(metadata={"rule_decision": parsed.decision, **trace_meta})
     user_event = {
         "role": "user",
         "text": text,
@@ -234,30 +296,25 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
     # explicit day limit is a complete candidate. The checker defines a stock
     # maximum at the start of weeks with arrivals, so do not ask the planner to
     # restate that interface definition.
-    if (
-        parsed.decision == "question"
-        and state.rules
-        and re.search(r"\bkeep\b", text, re.IGNORECASE)
-        and re.search(r"\ball other categor(?:y|ies)\b", text, re.IGNORECASE)
-        and re.search(r"\b(?:maximum|max|cap)\b", text, re.IGNORECASE)
+    if parsed.decision == "question" and state.rules and re.search(
+        r"\b(?:maximum|max|cap)\b", text, re.IGNORECASE,
     ):
         day_match = re.search(r"(\d+(?:\.\d+)?)\s*[- ]?days?", text, re.IGNORECASE)
-        categories = sorted({str(item["category"]) for item in base_data.products.values() if item.get("category")})
-        excluded = [
-            category for category in categories
-            if re.search(rf"\b{re.escape(category)}\b", text, re.IGNORECASE)
-            and any(category.casefold() in f"{rule.get('name', '')} {rule.get('description', '')}".casefold() for rule in state.rules)
-        ]
-        if day_match and excluded:
+        excluded_product_ids = _preserved_category_product_ids(text, state.rules, base_data)
+        if day_match and excluded_product_ids:
             included_ids = [
                 product_id for product_id, product in base_data.products.items()
-                if product.get("category") not in excluded
+                if product_id not in excluded_product_ids
             ]
+            excluded_categories = sorted({
+                str(base_data.products[product_id].get("category"))
+                for product_id in excluded_product_ids
+            })
             parsed.decision = "proposal"
             parsed.operation = "add"
             parsed.target_rule_id = None
-            parsed.name = f"{day_match.group(1)}-day stock maximum outside {', '.join(excluded)}"
-            parsed.description = f"Limit stock to {day_match.group(1)} days for all products outside {', '.join(excluded)}."
+            parsed.name = f"{day_match.group(1)}-day stock maximum outside {', '.join(excluded_categories)}"
+            parsed.description = f"Limit stock to {day_match.group(1)} days for all products outside {', '.join(excluded_categories)}."
             parsed.constraints = [Constraint(
                 kind="start_stock_max_on_arrival",
                 scope=Scope(product_ids=included_ids),
@@ -268,7 +325,7 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
             )]
             parsed.data_changes = []
             parsed.assumptions = [
-                f"The maximum applies to products outside {', '.join(excluded)} and uses the challenge's start-of-week-on-arrival stock definition."
+                f"The maximum applies to products outside {', '.join(excluded_categories)} and uses the challenge's start-of-week-on-arrival stock definition."
             ]
             parsed.evidence = [Evidence(quote=text, source="Planner message")]
 
@@ -416,12 +473,22 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
         return response
 
     # Always calculate a candidate against every active rule before showing it.
-    candidate, _, _ = solve_rules(
+    candidate, _, _, candidate_status = solve_rules(
         str(DB_PATH), rules_after,
         hint_orders=(state.plan or {}).get("orders", []) if state.rules else None,
     )
     if candidate is None:
-        standalone, _, _ = solve_rules(str(DB_PATH), [proposed_rule]) if operation != "remove" else (None, None, None)
+        if candidate_status != "INFEASIBLE":
+            response = solver_failure_response(candidate_status)
+            state.history.append({"role": "assistant", "text": response["text"]})
+            if LANGFUSE is not None:
+                LANGFUSE.update_current_span(metadata={"rule_decision": "solver_unresolved", "solver_status": candidate_status, **trace_meta})
+            return response
+
+        standalone, _, _, standalone_status = (
+            solve_rules(str(DB_PATH), [proposed_rule]) if operation != "remove"
+            else (None, None, {}, "NOT_RUN")
+        )
         if operation != "remove" and standalone is not None:
             conflicting = [rule.get("name", rule["id"]) for rule in state.rules if rule["id"] != parsed.target_rule_id]
             conflict_text = ", ".join(conflicting[:3]) or "the active rule set"
@@ -429,11 +496,13 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
                 "type": "question",
                 "text": f"This proposed rule cannot be combined with {conflict_text}. Should I keep those active rules, or explicitly replace one? Nothing has changed.",
             }
-        else:
+        elif operation != "remove" and standalone_status == "INFEASIBLE":
             response = {
                 "type": "decline",
                 "text": "The planner found no feasible plan that satisfies this rule and the basic supply-chain constraints. The active rules and plan were left unchanged.",
             }
+        else:
+            response = solver_failure_response(standalone_status)
         state.history.append({"role": "assistant", "text": response["text"]})
         return response
 
@@ -508,6 +577,29 @@ def _message_result(state: State, text: str, files: list, *, scenario: bool = Fa
 def rule_engine_explicit_change(text: str, operation: str) -> bool:
     from rule_engine import explicit_policy_change
     return explicit_policy_change(text, operation)
+
+
+def solver_failure_response(status: str | None) -> dict:
+    """Keep solver limits and model errors distinct from proven infeasibility."""
+    if status == "UNKNOWN":
+        return {
+            "type": "decline",
+            "text": "I could not finish checking this rule within the planner's search limit. That is not proof the rule is impossible. Nothing changed; retry with a narrower rule or a larger solver budget.",
+        }
+    if status == "MODEL_INVALID":
+        return {
+            "type": "decline",
+            "text": "The planner rejected the compiled rule model as invalid, so I could not verify this proposal. Nothing changed; the rule is not classified as impossible.",
+        }
+    if status == "VERIFICATION_FAILED":
+        return {
+            "type": "decline",
+            "text": "The candidate plan did not pass the independent constraint checker. Nothing changed; I cannot safely propose this plan yet.",
+        }
+    return {
+        "type": "decline",
+        "text": "The planner could not verify a safe plan for this rule. Nothing changed; the rule is not classified as impossible.",
+    }
 
 
 def handle_message(state: State, text: str, files: list) -> dict:

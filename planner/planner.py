@@ -25,7 +25,7 @@ from dotenv import load_dotenv
 from ortools.sat.python import cp_model
 
 ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT / ".env")
+load_dotenv(ROOT / ".env", encoding="utf-8-sig")
 
 from langfuse import get_client  # noqa: E402
 
@@ -162,6 +162,9 @@ class Model:
     lost_sales: dict[tuple[int, int, int], cp_model.IntVar]
     # The cost terms of the objective. Add your own terms before you call solve().
     cost_terms: list
+    # Last CP-SAT status, including UNKNOWN when no incumbent was found before
+    # the deterministic-time budget expired.
+    solver_status: str | None = None
 
 
 def build_model(data: Data) -> Model:
@@ -275,9 +278,10 @@ def solve(model: Model, deterministic_time: float = 60.0, hint_orders: list[dict
             for key, variable in model.quantity.items():
                 model.cp_model.add_hint(variable, hinted.get(key, 0))
         status = solver.solve(model.cp_model)
+        model.solver_status = solver.status_name(status)
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             if span is not None:
-                span.update(output={"status": solver.status_name(status)})
+                span.update(output={"status": model.solver_status})
             return None
         orders = [
             {"SupplierId": key[0], "ProductId": key[1], "WarehouseId": key[2], "OrderWeek": key[3], "Quantity": solver.value(variable)}

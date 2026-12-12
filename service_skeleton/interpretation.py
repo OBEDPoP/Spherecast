@@ -99,6 +99,7 @@ Rule representation:
 - If a request adds a constraint for a later period and explicitly keeps the earlier period unchanged, add a scoped rule for the later period. Replace an active rule only when the planner clearly says to replace or change it.
 - end_stock_min uses units or days. Days are converted deterministically using 91 days and the 13-week forecast. When no weeks are specified, the safety-stock floor starts in the first week a new order can arrive.
 - start_stock_max_on_arrival means stock after deliveries at the start of a week must not exceed the limit in weeks where a new order arrives. If the request matches this definition, encode it and explain the scope; do not ask for confirmation just because the challenge defines this stock measure narrowly.
+- In a follow-up, use the planner's answer together with the preceding question. If the planner explicitly preserves a named active category rule and applies a numeric limit to "all other categories", retain the existing rule and scope the new rule to the complement of the preserved category. Do not ask again for scope already clarified by the conversation.
 - order_line_max sets a per-line order ceiling; use zero to forbid an order. For an every-N-weeks pattern, list the weeks that are allowed and create zero ceilings for the other weeks. Use exception_stock_below_days only when the request clearly states an exception.
 - aggregate_order_limit constrains the sum of quantity, spend (purchase cost only), or count of orders for the selected IDs and weeks.
 - order_multiple applies to each matching order line.
@@ -236,6 +237,43 @@ def catalog_for_model(data: planner.Data) -> dict:
     }
 
 
+def compact_active_rules(active_rules: list[dict]) -> list[dict]:
+    """Keep only rule semantics needed for interpreting the next request.
+
+    Review tables duplicate catalog names and per-week checker rows. They are
+    useful to the human reviewer but needlessly increase every model prompt.
+    """
+    compact = []
+    for rule in active_rules:
+        source = rule.get("source") or {}
+        compact.append({
+            "id": rule.get("id"),
+            "name": rule.get("name"),
+            "operation": rule.get("operation"),
+            "description": rule.get("description"),
+            "constraints": rule.get("constraints", []),
+            "data_changes": rule.get("data_changes", []),
+            "source_request": source.get("request_text"),
+        })
+    return compact
+
+
+def model_error_metadata(error: Exception) -> dict:
+    error_class = type(error).__name__
+    cause = error.__cause__ or error.__context__
+    metadata = {
+        "error_class": error_class,
+        "error_cause_class": type(cause).__name__ if cause else None,
+        "http_status": getattr(error, "status_code", None),
+        "api_error_code": getattr(error, "code", None),
+        "request_id": getattr(error, "request_id", None),
+    }
+    metadata["retryable"] = error_class in {
+        "APIConnectionError", "APITimeoutError", "RateLimitError", "InternalServerError",
+    } or metadata["http_status"] in {408, 409, 429, 500, 502, 503, 504}
+    return metadata
+
+
 def _safe_evidence(parsed: RuleInterpretation, user_text: str, documents: list[dict]) -> list[dict]:
     sources = {doc["name"]: doc.get("text", "") for doc in documents}
     sources["Planner message"] = user_text
@@ -309,7 +347,7 @@ def interpret_request(
             for doc in documents
         ],
         "data_catalog": catalog,
-        "active_rules": active_rules,
+        "active_rules": compact_active_rules(active_rules),
         "recent_conversation": history[-16:],
     }
     model_input = json.dumps(context, ensure_ascii=False)
@@ -319,7 +357,9 @@ def interpret_request(
         ), documents, {"error": "input_too_large", "file_count": len(files)}
 
     model = os.environ.get("OPENAI_MODEL", "gpt-6-luna")
-    client = OpenAI(timeout=60.0, max_retries=1)
+    # One extra bounded retry handles brief connection resets/rate limits while
+    # staying below the challenge's 300-second request deadline.
+    client = OpenAI(timeout=60.0, max_retries=2)
     try:
         if langfuse_client is not None:
             with langfuse_client.start_as_current_observation(
@@ -329,17 +369,27 @@ def interpret_request(
                 input={"message": message, "file_names": [doc["name"] for doc in documents]},
                 metadata={"schema": "rule_interpretation_v1", "active_rule_count": len(active_rules)},
             ) as generation:
-                response = client.responses.parse(
-                    model=model,
-                    reasoning={"effort": "low"},
-                    store=False,
-                    max_output_tokens=8000,
-                    input=[
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": model_input},
-                    ],
-                    text_format=RuleInterpretation,
-                )
+                try:
+                    response = client.responses.parse(
+                        model=model,
+                        reasoning={"effort": "low"},
+                        store=False,
+                        max_output_tokens=8000,
+                        input=[
+                            {"role": "system", "content": SYSTEM_PROMPT},
+                            {"role": "user", "content": model_input},
+                        ],
+                        text_format=RuleInterpretation,
+                    )
+                except Exception as error:
+                    details = model_error_metadata(error)
+                    generation.update(
+                        level="ERROR",
+                        status_message=details["error_class"],
+                        output={"error_class": details["error_class"], "retryable": details["retryable"]},
+                        metadata=details,
+                    )
+                    raise
                 parsed = response.output_parsed
                 generation.update(
                     output={
@@ -368,10 +418,19 @@ def interpret_request(
             )
             parsed = response.output_parsed
     except Exception as error:
+        error_metadata = model_error_metadata(error)
+        error_class = error_metadata["error_class"]
+        retryable = error_metadata["retryable"]
         return RuleInterpretation(
             decision="decline",
-            response_text="Agnes could not complete the model request. The active rules and plan were left unchanged; please retry.",
-        ), documents, {"error": type(error).__name__, "model": model, "file_count": len(files)}
+            response_text=(
+                "A temporary model-service error prevented Agnes from evaluating this request. "
+                "No rules or plans changed; please retry."
+                if retryable else
+                "Agnes could not interpret this request because the model service returned an error. "
+                "No rules or plans changed. Please contact support if it continues."
+            ),
+        ), documents, {"error": error_class, "model": model, "file_count": len(files), **error_metadata}
 
     if parsed is None:
         return RuleInterpretation(

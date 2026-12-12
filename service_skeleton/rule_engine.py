@@ -351,7 +351,7 @@ def solve_rules(
     rules: list[dict],
     deterministic_time: float = 60.0,
     hint_orders: list[dict] | None = None,
-) -> tuple[dict | None, planner.Data, dict]:
+) -> tuple[dict | None, planner.Data, dict, str]:
     base_data = planner.load_data(database_path)
     for rule in rules:
         validate_rule(rule, base_data)
@@ -367,18 +367,18 @@ def solve_rules(
     solve_budget = max(deterministic_time, 180.0 if has_order_multiple else 60.0)
     result = planner.solve(model, deterministic_time=solve_budget, hint_orders=hint_orders)
     if result is None:
-        return None, data, changes
+        return None, data, changes, model.solver_status or "UNKNOWN"
     checked = checker.check_plan(
         checker.load_data(database_path), result["orders"],
         rules=checker_rules(data, rules), data_changes=changes,
     )
     if not checked["valid"] or not checked["all_rules_obeyed"]:
-        return None, data, changes
+        return None, data, changes, "VERIFICATION_FAILED"
     result["metrics"] = {
         "cost": checked["cost"],
         "lost_sales_units": checked["lost_sales_units"],
         "basic_constraints_valid": checked["valid"],
         "active_rules_obeyed": checked["all_rules_obeyed"],
     }
-    return result, data, changes
+    return result, data, changes, result["status"]
 
