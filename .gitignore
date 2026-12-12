@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*.original.sqlite
+plan.json
+report.json
+challenge-evaluation.json
+challenge-regression.json
+.agents/
+.codex/
+.vscode/
+__MACOSX/
